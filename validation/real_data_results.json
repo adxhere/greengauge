@@ -1,0 +1,309 @@
+{
+  "data": {
+    "source": "UCI Steel Industry Energy Consumption (DAEWOO Steel Co. Ltd, Gwangyang, South Korea), Sathishkumar, Shin & Cho 2021, DOI 10.24432/C52G8C, CC BY 4.0",
+    "period": "01 Jan 2018 to 31 Dec 2018",
+    "readings": 35040,
+    "interval_minutes": 15,
+    "days": 365,
+    "missing_or_out_of_order_intervals": 0,
+    "note": "Main meter only: no production counts or machine meters. Rupee figures apply the Tamil Nadu HT I-A tariff to this plant's readings."
+  },
+  "profile": {
+    "annual_kwh": 959637,
+    "average_kw": 109.5,
+    "production_load_kw_weekday_10_to_11": 270.3,
+    "night_floor_kw_median_02_to_07": 12.5,
+    "energy_cost_under_tn_tariff_inr": 7821402
+  },
+  "capacitors": {
+    "annual_pf": 0.903,
+    "months_below_0_90": 7,
+    "production_hours_below_0_90": 1376,
+    "production_hours_total": 3505,
+    "extra_kvar_needed_in_production_to_reach_0_98_p95": 175,
+    "pf_penalty_under_tn_tariff_inr_per_year": 63395,
+    "share_of_leading_kvarh_when_load_below_50kw_pct": 91.8,
+    "share_of_time_below_50kw_pct": 60.0,
+    "weekday_lunch_12_to_13": {
+      "load_kw": 32.1,
+      "leading_kvar": 74.9,
+      "lagging_kvar": 2.6
+    },
+    "leading_kvarh_per_year": 135638,
+    "monthly": [
+      {
+        "month": 1,
+        "pf": 0.918,
+        "penalty_inr": 0
+      },
+      {
+        "month": 2,
+        "pf": 0.931,
+        "penalty_inr": 0
+      },
+      {
+        "month": 3,
+        "pf": 0.929,
+        "penalty_inr": 0
+      },
+      {
+        "month": 4,
+        "pf": 0.915,
+        "penalty_inr": 0
+      },
+      {
+        "month": 5,
+        "pf": 0.899,
+        "penalty_inr": 406
+      },
+      {
+        "month": 6,
+        "pf": 0.893,
+        "penalty_inr": 3543
+      },
+      {
+        "month": 7,
+        "pf": 0.899,
+        "penalty_inr": 346
+      },
+      {
+        "month": 8,
+        "pf": 0.874,
+        "penalty_inr": 14862
+      },
+      {
+        "month": 9,
+        "pf": 0.867,
+        "penalty_inr": 15269
+      },
+      {
+        "month": 10,
+        "pf": 0.863,
+        "penalty_inr": 25768
+      },
+      {
+        "month": 11,
+        "pf": 0.895,
+        "penalty_inr": 3201
+      },
+      {
+        "month": 12,
+        "pf": 0.923,
+        "penalty_inr": 0
+      }
+    ],
+    "finding": "Under-compensated while machines run (power factor below 0.90 in 7 of 12 months), over-compensated when they stop (leading kVAr at lunch, after the shift and at weekends). This pattern is consistent with a fixed capacitor bank that never switches. An automatic (APFC) panel fixes both."
+  },
+  "max_demand": {
+    "annual_peak_kva": 661.3,
+    "monthly": {
+      "1": {
+        "peak_kva": 661.3,
+        "fourth_highest_kva": 615.4
+      },
+      "2": {
+        "peak_kva": 580.4,
+        "fourth_highest_kva": 563.8
+      },
+      "3": {
+        "peak_kva": 596.1,
+        "fourth_highest_kva": 543.6
+      },
+      "4": {
+        "peak_kva": 550.2,
+        "fourth_highest_kva": 530.9
+      },
+      "5": {
+        "peak_kva": 562.1,
+        "fourth_highest_kva": 540.5
+      },
+      "6": {
+        "peak_kva": 549.4,
+        "fourth_highest_kva": 503.9
+      },
+      "7": {
+        "peak_kva": 555.9,
+        "fourth_highest_kva": 501.5
+      },
+      "8": {
+        "peak_kva": 577.2,
+        "fourth_highest_kva": 530.5
+      },
+      "9": {
+        "peak_kva": 570.4,
+        "fourth_highest_kva": 524.9
+      },
+      "10": {
+        "peak_kva": 588.1,
+        "fourth_highest_kva": 535.7
+      },
+      "11": {
+        "peak_kva": 648.5,
+        "fourth_highest_kva": 569.1
+      },
+      "12": {
+        "peak_kva": 586.1,
+        "fourth_highest_kva": 538.5
+      }
+    },
+    "demand_charge_saving_if_top_3_half_hours_avoided_inr_per_year": 320617,
+    "finding": "Each month's demand charge is set by its single worst half-hour. Avoiding just the 3 worst half-hours a month (by staggering start-ups) lowers the billed demand to the 4th-highest. Saving applies only where billed demand is above the 90% contract-demand floor."
+  },
+  "time_of_day": {
+    "share_of_kwh_in_tn_peak_windows_pct": 36.0,
+    "peak_surcharge_inr_per_year": 647377,
+    "note": "Exposure, not a saving: shifting any of it depends on the production plan."
+  },
+  "anomalies": {
+    "model": "daily kWh by day of week, fitted Jan-Jun 2018, tested Jul-Dec 2018; flag at |z| > 2.5",
+    "days_flagged": 17,
+    "low_days": 12,
+    "low_days_matching_holidays_or_shutdowns": 12,
+    "high_days": 5,
+    "flagged": [
+      {
+        "date": "2018-01-01",
+        "weekday": "Monday",
+        "actual_kwh": 352,
+        "expected_kwh": 3476,
+        "direction": "low",
+        "explained_by": "New Year's Day"
+      },
+      {
+        "date": "2018-01-18",
+        "weekday": "Thursday",
+        "actual_kwh": 7354,
+        "expected_kwh": 3785,
+        "direction": "high",
+        "explained_by": null
+      },
+      {
+        "date": "2018-01-19",
+        "weekday": "Friday",
+        "actual_kwh": 7175,
+        "expected_kwh": 3519,
+        "direction": "high",
+        "explained_by": null
+      },
+      {
+        "date": "2018-01-20",
+        "weekday": "Saturday",
+        "actual_kwh": 5014,
+        "expected_kwh": 1551,
+        "direction": "high",
+        "explained_by": null
+      },
+      {
+        "date": "2018-01-26",
+        "weekday": "Friday",
+        "actual_kwh": 7069,
+        "expected_kwh": 3519,
+        "direction": "high",
+        "explained_by": null
+      },
+      {
+        "date": "2018-02-15",
+        "weekday": "Thursday",
+        "actual_kwh": 335,
+        "expected_kwh": 3785,
+        "direction": "low",
+        "explained_by": "Lunar New Year"
+      },
+      {
+        "date": "2018-02-16",
+        "weekday": "Friday",
+        "actual_kwh": 332,
+        "expected_kwh": 3519,
+        "direction": "low",
+        "explained_by": "Lunar New Year"
+      },
+      {
+        "date": "2018-02-24",
+        "weekday": "Saturday",
+        "actual_kwh": 4857,
+        "expected_kwh": 1551,
+        "direction": "high",
+        "explained_by": null
+      },
+      {
+        "date": "2018-05-01",
+        "weekday": "Tuesday",
+        "actual_kwh": 299,
+        "expected_kwh": 3606,
+        "direction": "low",
+        "explained_by": "Labour Day"
+      },
+      {
+        "date": "2018-08-01",
+        "weekday": "Wednesday",
+        "actual_kwh": 268,
+        "expected_kwh": 3461,
+        "direction": "low",
+        "explained_by": "likely summer shutdown"
+      },
+      {
+        "date": "2018-08-02",
+        "weekday": "Thursday",
+        "actual_kwh": 276,
+        "expected_kwh": 3785,
+        "direction": "low",
+        "explained_by": "likely summer shutdown"
+      },
+      {
+        "date": "2018-08-03",
+        "weekday": "Friday",
+        "actual_kwh": 285,
+        "expected_kwh": 3519,
+        "direction": "low",
+        "explained_by": "likely summer shutdown"
+      },
+      {
+        "date": "2018-09-24",
+        "weekday": "Monday",
+        "actual_kwh": 272,
+        "expected_kwh": 3476,
+        "direction": "low",
+        "explained_by": "Chuseok"
+      },
+      {
+        "date": "2018-09-25",
+        "weekday": "Tuesday",
+        "actual_kwh": 265,
+        "expected_kwh": 3606,
+        "direction": "low",
+        "explained_by": "Chuseok"
+      },
+      {
+        "date": "2018-09-26",
+        "weekday": "Wednesday",
+        "actual_kwh": 259,
+        "expected_kwh": 3461,
+        "direction": "low",
+        "explained_by": "Chuseok (substitute)"
+      },
+      {
+        "date": "2018-12-25",
+        "weekday": "Tuesday",
+        "actual_kwh": 350,
+        "expected_kwh": 3606,
+        "direction": "low",
+        "explained_by": "Christmas"
+      },
+      {
+        "date": "2018-12-31",
+        "weekday": "Monday",
+        "actual_kwh": 339,
+        "expected_kwh": 3476,
+        "direction": "low",
+        "explained_by": "likely year-end shutdown"
+      }
+    ],
+    "calendar_only_baseline_cv_rmse_test_pct": 45.4,
+    "lesson": "Without production counts, a calendar-only baseline misses too much (CV(RMSE) well above the ASHRAE Guideline 14 limit), which is why GreenGauge ties energy to castings produced."
+  },
+  "carbon": {
+    "dataset_reported_co2_t": 403.8,
+    "implied_grid_factor_kg_per_kwh": 0.421,
+    "co2_t_at_indian_grid_factor_0_710": 681.3
+  }
+}

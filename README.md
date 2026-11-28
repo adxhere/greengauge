@@ -191,6 +191,12 @@ See `common/registers.py` for the full table.
 Ground-truth fault labels are deliberately **not** sent through the meters (a real meter
 can't know why power is wasted). They stay in the simulator CSVs for testing the analytics.
 
+## Validated on real industrial data
+
+GreenGauge's main-meter checks were also run on a full year of real 15-minute readings from a steel plant
+(UCI *Steel Industry Energy Consumption*, CC BY 4.0). They found a capacitor bank that never switches, the
+half-hours that set the demand bill, and every holiday shutdown. See [validation/README.md](validation/README.md).
+
 ## Assumptions and sources
 
 - Tariff: TNERC Tariff Order No. 6 of 2025 (HT I-A, effective 1 July 2025): ₹7.50/kWh, ₹608/kVA/month,
