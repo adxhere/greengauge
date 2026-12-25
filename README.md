@@ -7,7 +7,7 @@ rupees and CO₂: what each unit made costs in electricity, what was wasted toda
 and a carbon statement buyers can use. It started with small foundries and now works for any plant with
 motors, compressors, presses, fans or pumps.
 
-**Live demo (snapshot):** see the Vercel link in the repo description.
+**Live demo (snapshot):** https://greengauge-puce.vercel.app · **Demo video:** https://youtu.be/CV93VWj3INs
 **Tested on real meters:** two published industrial datasets, full years each ([validation/](validation/README.md)).
 
 ```
