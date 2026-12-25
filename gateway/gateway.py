@@ -45,7 +45,8 @@ def build_payload(plant_id: str, dev: dict, d: dict) -> dict:
         p.update(pieces_total=d["pieces_total"], ambient_c=round(d["ambient_c"], 2),
                  shift=SHIFT_NAMES.get(d["shift"], ""), producing=bool(d["producing"]))
     else:
-        p.update(status=STATUS_NAMES.get(d["status"], "off"), loaded_s=d["loaded_s"])
+        p.update(status=STATUS_NAMES.get(d["status"], "off"),
+                 loaded_s=None if d["loaded_s"] == 0xFFFF else d["loaded_s"])
     return p
 
 

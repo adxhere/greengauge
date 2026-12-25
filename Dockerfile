@@ -1,4 +1,4 @@
-# One image for all GreenGauge Python services (simulator, meter, gateway, ingest)
+# One image for all GreenGauge Python services (meter, gateway, ingest, analytics, alerts)
 FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1

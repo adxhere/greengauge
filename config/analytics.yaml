@@ -4,17 +4,21 @@
 # Values marked PLACEHOLDER must be verified or cited before submission.
 
 site:
-  plant_id: sri-murugan-castings
-  name: "Sri Murugan Castings"
-  location: "Coimbatore, Tamil Nadu"
-  product: "Grey iron castings"
-  timezone: Asia/Kolkata
-  contract_demand_kva: 360
+  plant_id: open-data-factory
+  name: "Open-data factory"
+  location: "Ireland (real meter data, priced at the Tamil Nadu HT tariff)"
+  product: "Pressed parts"
+  unit_singular: unit           # what one "unit" is in this plant: a part, a kg, a metre of fabric, a bottle...
+  unit_plural: units
+  industry: "Discrete manufacturing (hydraulic presses, compressed air, extraction)"
+  data_source: "Flynn, Murphy, Walsh & Riordan (2026), Data 11(5):101; dataset doi:10.5281/zenodo.19180972 (CC BY 4.0)"
+  timezone: Asia/Kolkata        # the replay keeps the plant's wall-clock time and reads it as Indian time
+  contract_demand_kva: 650      # ASSUMPTION for the replay: the dataset has kW only (annual 30-min peak 561 kW)
 
 tariff:
   # Source: TNERC Tariff Order No. 6 of 2025 (dated 30-06-2025, effective 01-07-2025), HT I-A industries.
-  # The FY2026-27 CPI escalation due from 01-07-2026 had not been notified at the time of writing:
-  # check TNPDCL's latest tariff circular before quoting these to a customer.
+  # Check for a newer order before quoting to a customer:
+  # TNPDCL publishes the current tariff on its website.
   energy_inr_per_kwh: 7.50
   demand_inr_per_kva_month: 608
   peak_hours: [["06:00", "10:00"], ["18:00", "22:00"]]   # +25% on energy charges (TNERC ToD)
@@ -22,47 +26,57 @@ tariff:
   offpeak_hours: [["22:00", "05:00"]]                    # -5% rebate (TNERC ToD)
   offpeak_rebate_pct: 5
   pf_threshold: 0.90                     # low-PF compensation applies below this (same order)
-  pf_penalty_pct_per_0_01: 1.0           # 1% per 0.01 for PF 0.90-0.85 (1.5% for 0.85-0.75, 2% below 0.75)
+  # TNERC T.O. 6 of 2025, HT: % of consumption charges per 0.01 drop, counted from 0.90
+  pf_penalty_bands:
+    - {pf_at_least: 0.85, pct_per_0_01: 1.0}
+    - {pf_at_least: 0.75, pct_per_0_01: 1.5}
+    - {pf_at_least: 0.0,  pct_per_0_01: 2.0}
   # ASSUMPTION (not from the tariff order; confirm with the DISCOM / the plant's own bills):
   excess_demand_multiplier: 2.0          # demand above contract billed at this multiple
   # Not modelled: Tamil Nadu electricity tax (5% ad valorem), so rupee savings are slightly understated.
-  # Source: CEA CO2 Baseline Database, Version 21.0 (2025): all-India weighted average
-  # emission factor for FY 2024-25 = 0.710 tCO2/MWh (provisional).
-  emission_factor_kg_per_kwh: 0.710
+  # Source: CEA CO2 Baseline Database for the Indian Power Sector, Version 22.0 (August 2026):
+  # all-India weighted average emission factor for FY 2025-26 = 0.675 tCO2/MWh (= kg CO2/kWh).
+  emission_factor_kg_per_kwh: 0.675
+  emission_factor_source: "CEA CO2 Baseline Database for the Indian Power Sector, v22.0 (Aug 2026): all-India weighted average, FY 2025-26"
 
 detection:
-  running_kw: 1.0                        # a machine drawing more than this is "on"
+  running_kw: 0.5                        # a machine drawing more than this is "on"
   # When should each machine be allowed to run while the line is NOT producing?
-  #   break:       lunch/tea breaks inside a shift
-  #   after_hours: nights, Sundays, holidays
-  #   grace_minutes: allowed run-on after the last shift ends (cool-down, shutdown)
+  #   break:       short dips inside a shift (job changes, meal breaks)
+  #   after_hours: stops of 2 hours or more (Saturday night, Sunday)
+  #   grace_minutes: allowed run-on after production stops
   #   Keep "off" in quotes: YAML reads a bare off as false (the code accepts both).
-  default_rule: {break: allowed, after_hours: allowed, grace_minutes: 10}
+  default_rule: {break: allowed, after_hours: allowed, grace_minutes: 30}
   machines:
-    induction_furnace:  {break: allowed, after_hours: "off"}       # holding during breaks is normal
-    air_compressor:     {break: allowed, after_hours: "off"}
-    cooling_pump:       {break: allowed, after_hours: "off", grace_minutes: 30}
-    dust_collector_fan: {break: allowed, after_hours: "off"}
-    sand_mixer:         {break: "off",   after_hours: "off"}
-    shot_blast:         {break: "off",   after_hours: "off"}
-    lighting_aux:       {break: allowed, after_hours: allowed}  # security lighting at night
+    compressor_1:   {break: allowed, after_hours: "off"}
+    compressor_2:   {break: allowed, after_hours: "off"}
+    extraction_fan: {break: allowed, after_hours: "off"}
+    press_1:        {break: allowed, after_hours: "off"}
+    press_2:        {break: allowed, after_hours: "off"}
+    press_3:        {break: allowed, after_hours: "off"}
+    press_4:        {break: allowed, after_hours: "off"}
+    mixer:          {break: allowed, after_hours: "off"}
+    air_handler:    {break: allowed, after_hours: allowed}   # ventilation may be needed at night
 
-  compressor: air_compressor
+  compressors: [compressor_1, compressor_2]
+  compressor: compressor_1               # used by the classic load/unload leak test, when a meter reports it
   leak_target_pct: 10                    # well-maintained systems stay at or below ~10%
   leak_alert_pct: 20
   leak_min_minutes: 20                   # need this many non-production minutes to run the test
   leak_alert_window_hours: 12            # live leak alert looks at this recent window
+  air_no_demand_warn_pct: 30             # compressor load with no production, as % of its production load
 
   pf_warn: 0.95
   md_warning_pct: 95                     # alert when a 30-min block reaches this % of contract demand
 
-  motor_imbalance_warn_pct: 3
-  motor_imbalance_alarm_pct: 5
-  motor_min_running_minutes: 30          # per day, to trust the daily imbalance figure
-  motor_exclude: [lighting_aux]          # not a motor
+  # Phase-load imbalance from per-phase kW (the open data has no phase currents).
+  motor_imbalance_warn_pct: 10
+  motor_imbalance_alarm_pct: 20
+  motor_min_running_minutes: 60          # per day, to trust the daily imbalance figure
+  # presses carry single-phase control loads, so their phase imbalance is normal: watch motor-driven loads only
+  motor_exclude: [air_handler, press_1, press_2, press_3, press_4]
 
-  baseline_days: 3                       # first N days of the analysis window = baseline period
-                                         # (matches the default backfill: 3 faulty days before the live demo)
+  baseline_days: 7                       # first N days of the analysis window = baseline period
   baseline_min_shifts: 4
 
 recommendations:                         # INDICATIVE capex estimates: replace with vendor quotes for a real plant
@@ -72,5 +86,5 @@ recommendations:                         # INDICATIVE capex estimates: replace w
   compressor_vfd_capex_inr: 250000       # variable-speed drive retrofit, 37 kW class
   vfd_unload_savings_share: 0.8          # share of unload-running energy a VFD eliminates
   motor_inspection_capex_inr: 5000
-  downtime_cost_inr_per_hour: 15000      # lost production if the cooling pump fails mid-melt
+  downtime_cost_inr_per_hour: 15000      # lost production per hour if a critical motor fails (INDICATIVE)
   expected_breakdown_hours: 16

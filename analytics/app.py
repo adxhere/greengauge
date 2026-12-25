@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
+from pydantic import BaseModel, Field
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -27,8 +28,8 @@ CFG = yaml.safe_load((ROOT / "config" / "analytics.yaml").read_text())
 PLANT = CFG["site"]["plant_id"]
 
 app = FastAPI(title="GreenGauge Analytics", version="1.0",
-              description="Energy, money and carbon per piece for SME plants.")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"])
+              description="Energy, money and carbon per unit produced, for any factory.")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 def clean(o):
@@ -50,14 +51,14 @@ def clean(o):
 
 def engine(days: float) -> Engine:
     try:
-        inc, mac = db.load(PLANT, days)
+        inc, mac, prod = db.load(PLANT, days)
     except db.NoData as e:
         raise HTTPException(503, str(e))
     except db.psycopg.OperationalError:
         raise HTTPException(503, "Database not reachable. Is the db container running?")
     if len(inc) < 10:
         raise HTTPException(503, "Not enough data yet. Let the pipeline run for a few minutes.")
-    return Engine(CFG, inc, mac)
+    return Engine(CFG, inc, mac, prod)
 
 
 Days = Query(7.0, gt=0, le=90, description="Analysis window: the last N days of data")
@@ -77,7 +78,7 @@ def summary(days: float = Days):
     return clean(engine(days).summary())
 
 
-@app.get("/api/overview", summary="Totals and daily energy, cost, carbon per piece")
+@app.get("/api/overview", summary="Totals and daily energy, cost, carbon per unit")
 def overview(days: float = Days):
     return clean(engine(days).overview)
 
@@ -110,7 +111,7 @@ def motors(days: float = Days):
     return clean(engine(days).motors)
 
 
-@app.get("/api/carbon", summary="Carbon-per-piece certificate data")
+@app.get("/api/carbon", summary="Carbon-per-unit certificate data")
 def carbon(days: float = Days):
     return clean(engine(days).carbon)
 
@@ -128,6 +129,41 @@ def alerts(lookback_minutes: int = Query(30, ge=5, le=240)):
 @app.get("/api/live", summary="Latest reading for every meter, with machines wasting power right now")
 def live():
     return clean(engine(1).live())
+
+
+class ProductionEntry(BaseModel):
+    units: int = Field(..., ge=0, le=10_000_000, description="Units produced in the period")
+    time: str | None = Field(None, description="End of the period (ISO time). Defaults to the latest reading.")
+    note: str = Field("", max_length=200)
+    source: str = Field("supervisor", max_length=20)
+
+
+@app.post("/api/production", summary="Log units produced (shift-end entry by the supervisor, or a counter)")
+def add_production(entry: ProductionEntry):
+    try:
+        when = pd.Timestamp(entry.time) if entry.time else pd.Timestamp(db.latest(PLANT))
+    except (ValueError, TypeError):
+        raise HTTPException(422, "time must be an ISO date-time, e.g. 2026-12-28T22:00:00+05:30")
+    if when.tzinfo is None:
+        when = when.tz_localize(CFG["site"].get("timezone", "Asia/Kolkata"))
+    try:
+        db.log_production(PLANT, when.to_pydatetime(), entry.units, entry.note, entry.source)
+    except db.psycopg.OperationalError:
+        raise HTTPException(503, "Database not reachable. Is the db container running?")
+    return {"ok": True, "time": when.isoformat(), "units": entry.units}
+
+
+@app.get("/api/production", summary="Units logged in the window")
+def list_production(days: float = Days):
+    try:
+        with db.psycopg.connect(db.DB_URL) as conn:
+            latest = db.latest_time(conn, PLANT)
+            if latest is None:
+                raise HTTPException(503, "No readings yet.")
+            df = db.production(conn, PLANT, latest - pd.Timedelta(days=days))
+    except db.psycopg.OperationalError:
+        raise HTTPException(503, "Database not reachable. Is the db container running?")
+    return clean({"entries": df.to_dict(orient="records"), "total_units": int(df["units"].sum()) if len(df) else 0})
 
 
 @app.get("/api/config", summary="Plant, tariff and threshold settings (for the dashboard)")

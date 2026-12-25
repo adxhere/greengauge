@@ -62,8 +62,8 @@ function KpiRow({ s, power }) {
     <section className="grid cols-4" aria-label="Key numbers">
       <div className="card">
         <div className="label">Cost per casting</div>
-        <div className="big">{t.cost_per_piece_inr !== null ? `₹${num(t.cost_per_piece_inr, 2)}` : '—'}</div>
-        <div className="sub">{num(t.kwh_per_piece, 2)} kWh · {num(t.kg_co2_per_piece, 2)} kg CO₂ each</div>
+        <div className="big">{t.cost_per_unit_inr !== null ? `₹${num(t.cost_per_unit_inr, 2)}` : '—'}</div>
+        <div className="sub">{num(t.kwh_per_unit, 2)} kWh · {num(t.kg_co2_per_unit, 2)} kg CO₂ each</div>
       </div>
       <div className={`card${wasted > 0 ? ' warn' : ''}`}>
         <div className={`label${wasted > 0 ? ' amber' : ''}`}>Wasted this period</div>
@@ -91,11 +91,11 @@ function KpiRow({ s, power }) {
 
 function EnergyCard({ ov, base, idle }) {
   const days = ov.daily;
-  const withPieces = days.filter((d) => d.kwh_per_piece !== null);
-  const worst = withPieces.reduce((a, d) => (!a || d.kwh_per_piece > a.kwh_per_piece ? d : a), null);
-  const target = base?.status === 'ok' ? base.baseline_period.kwh_per_piece : null;
+  const withPieces = days.filter((d) => d.kwh_per_unit !== null);
+  const worst = withPieces.reduce((a, d) => (!a || d.kwh_per_unit > a.kwh_per_unit ? d : a), null);
+  const target = base?.status === 'ok' ? base.baseline_period.kwh_per_unit : null;
   const data = days.slice(-7).map((d) => ({
-    label: dayLabel(d.date), value: d.kwh_per_piece,
+    label: dayLabel(d.date), value: d.kwh_per_unit,
     highlight: worst && d.date === worst.date && withPieces.length > 1,
   }));
   return (
@@ -114,7 +114,7 @@ function EnergyCard({ ov, base, idle }) {
       />
       {worst && withPieces.length > 1 && (
         <p className="card-note">
-          Worst day: <span className="amber" style={{ fontWeight: 600 }}>{longDate(worst.date + 'T12:00:00+05:30')}, {worst.kwh_per_piece.toFixed(1)} kWh per casting</span>.
+          Worst day: <span className="amber" style={{ fontWeight: 600 }}>{longDate(worst.date + 'T12:00:00+05:30')}, {worst.kwh_per_unit.toFixed(1)} kWh per casting</span>.
           {idle?.total_cost_inr > 0 ? ` Machines running with no production cost ${inr(idle.total_cost_inr)} over this period.` : ''}
         </p>
       )}

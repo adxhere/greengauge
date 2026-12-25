@@ -5,8 +5,9 @@ Pure calculations on two DataFrames shaped like the database tables:
   inc: time, kw, kvar, kva, pf, energy_kwh, pieces_total, ambient_c, shift, producing
   mac: time, device, kw, kvar, ia, ib, ic, status, loaded_s
 
-Nothing here touches the database, so every result can be tested against the
-simulator's ground truth.
+Nothing here touches the database, so every result can be tested on recorded data.
+"pieces" columns are the plant's production units (whatever one unit is: a part, a kg, a metre),
+from a production counter or the supervisor's entries.
 """
 from __future__ import annotations
 
@@ -65,13 +66,35 @@ def is_off(v) -> bool:
     return v is False or str(v).strip().lower() in ("off", "no", "false", "stop")
 
 
+def pf_penalty_pct(pf: float, tariff: dict) -> float:
+    """Low power-factor compensation as % of energy charges.
+
+    Default bands follow TNERC Tariff Order No. 6 of 2025 for HT services: below 0.90 the charge is
+    1% per 0.01 drop (PF 0.85-0.90), 1.5% per 0.01 counted from 0.90 (PF 0.75-0.85),
+    and 2% per 0.01 counted from 0.90 (PF below 0.75).
+    """
+    thr = tariff.get("pf_threshold", 0.90)
+    if pf is None or pf >= thr:
+        return 0.0
+    bands = tariff.get("pf_penalty_bands") or [
+        {"pf_at_least": 0.85, "pct_per_0_01": 1.0},
+        {"pf_at_least": 0.75, "pct_per_0_01": 1.5},
+        {"pf_at_least": 0.0, "pct_per_0_01": 2.0},
+    ]
+    drop = round((thr - pf) / 0.01, 6)
+    for b in bands:
+        if pf >= b["pf_at_least"]:
+            return drop * b["pct_per_0_01"]
+    return drop * bands[-1]["pct_per_0_01"]
+
+
 def payback_months(capex: float, annual_savings: float):
     return r(capex / annual_savings * 12, 1) if annual_savings > 0 else None
 
 
 # ---------------------------------------------------------------- engine
 class Engine:
-    def __init__(self, cfg: dict, inc: pd.DataFrame, mac: pd.DataFrame):
+    def __init__(self, cfg: dict, inc: pd.DataFrame, mac: pd.DataFrame, prod: pd.DataFrame | None = None):
         cfg = copy.deepcopy(cfg)   # per-request tweaks must not leak into the shared config
         self.cfg = cfg
         self.site = cfg["site"]
@@ -92,9 +115,22 @@ class Engine:
         fallback = inc["kw"] / 60
         bad = kwh.isna() | (kwh < 0) | (kwh > fallback.abs() * 30 + 50)   # first row, counter reset, or junk
         inc["kwh"] = np.where(bad, fallback, kwh)
-        inc["pieces"] = inc["pieces_total"].diff().fillna(0).clip(lower=0).astype(int)
+        inc["pieces"] = inc["pieces_total"].diff().fillna(0).clip(lower=0).fillna(0).astype(int)
+        # units logged by the supervisor (shift entry): each entry counts at the minute it covers up to
+        if prod is not None and len(prod):
+            pr = prod.copy()
+            pr["time"] = pd.to_datetime(pr["time"], utc=True).dt.floor("min")
+            pr = pr[(pr["time"] >= inc["time"].min()) & (pr["time"] <= inc["time"].max())]
+            if len(pr):
+                per_min = pr.groupby("time")["units"].sum()
+                idx = np.searchsorted(inc["time"].to_numpy(), per_min.index.to_numpy())
+                idx = np.clip(idx, 0, len(inc) - 1)
+                add = np.zeros(len(inc), dtype=int)
+                np.add.at(add, idx, per_min.to_numpy().astype(int))
+                inc["pieces"] = inc["pieces"] + add
         ratio = np.where(inc["kw"] > 0.5, inc["kva"] / inc["kw"].where(inc["kw"] > 0.5), np.nan)
         inc["kvah"] = np.where(np.isnan(ratio), inc["kva"] / 60, inc["kwh"] * ratio)
+        self.pf_metered = bool(inc["kva"].notna().any() and inc["pf"].notna().any())
 
         # plant state per minute
         inc["state"] = np.where(inc["producing"], "production",
@@ -130,12 +166,12 @@ class Engine:
         kwh, pieces, cost = float(df["kwh"].sum()), int(df["pieces"].sum()), float(df["cost"].sum())
         kvah = float(df["kvah"].sum())
         return {
-            "kwh": r(kwh, 1), "pieces": pieces,
-            "kwh_per_piece": r(kwh / pieces) if pieces else None,
+            "kwh": r(kwh, 1), "units": pieces,
+            "kwh_per_unit": r(kwh / pieces) if pieces else None,
             "energy_cost_inr": r(cost, 0),
-            "cost_per_piece_inr": r(cost / pieces) if pieces else None,
+            "cost_per_unit_inr": r(cost / pieces) if pieces else None,
             "co2_kg": r(kwh * self.ef, 1),
-            "kg_co2_per_piece": r(kwh * self.ef / pieces) if pieces else None,
+            "kg_co2_per_unit": r(kwh * self.ef / pieces) if pieces else None,
             "pf": r(kwh / kvah, 3) if kvah else None,
         }
 
@@ -171,13 +207,16 @@ class Engine:
                     "message": f"Need {self.det['baseline_min_shifts']} complete shifts in the baseline period; "
                                f"have {len(base)}. Let the pipeline run longer."}
 
+        has_temp = bool(base["ambient_c"].notna().all())
+        if not has_temp:
+            base = base.assign(ambient_c=0.0)
         X = np.column_stack([np.ones(len(base)), base["pieces"], base["ambient_c"]])
         y = base["kwh"].to_numpy()
         dof = len(base) - 3
         coef, model = None, "ratio"
         pieces_cv = float(base["pieces"].std() / base["pieces"].mean()) if base["pieces"].mean() else 0.0
         # a 3-term regression only makes sense if production varies enough between shifts
-        # to separate fixed energy from per-piece energy; otherwise use the ratio model
+        # to separate fixed energy from per-unit energy; otherwise use the ratio model
         if dof >= 1 and pieces_cv >= 0.10:
             coef, *_ = np.linalg.lstsq(X, y, rcond=None)
             model = "regression"
@@ -193,27 +232,27 @@ class Engine:
         cv = rmse / y.mean() * 100
 
         def predict(df):
-            return coef[0] + coef[1] * df["pieces"].to_numpy() + coef[2] * df["ambient_c"].to_numpy()
+            return coef[0] + coef[1] * df["pieces"].to_numpy() + coef[2] * np.nan_to_num(df["ambient_c"].to_numpy())
 
         series = []
         for part, df in (("baseline", base), ("reporting", rep)):
             for (_, row), p in zip(df.iterrows(), predict(df) if len(df) else []):
                 series.append({"start": row["start"].isoformat(), "shift": row["shift"], "period": part,
-                               "pieces": int(row["pieces"]), "actual_kwh": r(row["kwh"], 1),
+                               "units": int(row["pieces"]), "actual_kwh": r(row["kwh"], 1),
                                "expected_kwh": r(p, 1)})
 
         result = {
             "status": "ok", "model": model,
-            "model_note": ("Energy = fixed + per-piece + per-degree terms, fitted on the baseline shifts."
+            "model_note": ("Energy = fixed + per-unit + per-degree terms, fitted on the baseline shifts."
                            if model == "regression" else
-                           "Production was too steady to separate fixed and per-piece energy, so the baseline "
-                           "is energy per piece in the baseline period."),
-            "equation": {"fixed_kwh_per_shift": r(coef[0], 1), "kwh_per_piece": r(coef[1], 2),
+                           "Production was too steady to separate fixed and per-unit energy, so the baseline "
+                           "is energy per unit in the baseline period."),
+            "equation": {"fixed_kwh_per_shift": r(coef[0], 1), "kwh_per_unit": r(coef[1], 2),
                          "kwh_per_degree_c": r(coef[2], 2)},
             "cv_rmse_pct": r(cv, 1),
             "cv_rmse_ok": bool(cv <= 30),   # ASHRAE Guideline 14 threshold for hourly-type models
             "baseline_period": {"shifts": len(base), "until": cutoff.isoformat(),
-                                "kwh_per_piece": r(base["kwh"].sum() / base["pieces"].sum())},
+                                "kwh_per_unit": r(base["kwh"].sum() / base["pieces"].sum())},
             "series": series,
         }
         if len(rep):
@@ -223,7 +262,7 @@ class Engine:
                 "shifts": len(rep), "expected_kwh": r(expected, 1), "actual_kwh": r(actual, 1),
                 "saved_kwh": r(saved, 1), "saved_pct": r(saved / expected * 100, 1),
                 "saved_inr": r(saved * self.avg_rate, 0), "saved_co2_kg": r(saved * self.ef, 1),
-                "kwh_per_piece": r(actual / rep["pieces"].sum()),
+                "kwh_per_unit": r(actual / rep["pieces"].sum()),
             }
         return result
 
@@ -276,12 +315,46 @@ class Engine:
         return {"status": "ok", "sample_minutes": len(sample),
                 "leak_pct": float(sample["loaded_s"].sum() / (len(sample) * 60) * 100)}
 
+    def _air_no_demand(self) -> dict:
+        """Compressors' load while the line is stopped, as a share of their load during production.
+
+        Used when the meters report power only (no load/unload signal): with nothing producing, the air
+        being made is going to leaks, open valves or tools left on.
+        """
+        comps = self.det.get("compressors") or [self.det["compressor"]]
+        c = self.mac[self.mac["device"].isin(comps)]
+        if c.empty:
+            return {"status": "no_compressor"}
+        tot = c.groupby(["time", "state"], as_index=False)["kw"].sum()
+        prod = tot[tot["state"] == "production"]["kw"]
+        stop = c[(c["state"] == "after_hours") & (c["mins_since_shift"] > 30)]
+        stop_tot = stop.groupby("time")["kw"].sum()
+        if len(prod) < 60 or len(stop_tot) < self.det["leak_min_minutes"]:
+            return {"status": "insufficient_data", "method": "air demand with no production",
+                    "sample_minutes": int(len(stop_tot))}
+        p_kw, s_kw = float(prod.median()), float(stop_tot.median())
+        share = s_kw / p_kw * 100 if p_kw > 0 else 0.0
+        kwh = float(stop["kwh"].sum())
+        cost = float(stop["cost"].sum())
+        warn = self.det.get("air_no_demand_warn_pct", 30)
+        return {"status": "warning" if share > warn else "ok", "method": "air demand with no production",
+                "compressors": comps, "kw_producing": r(p_kw, 1), "kw_stopped": r(s_kw, 1),
+                "stopped_share_pct": r(share, 0), "warn_pct": warn, "sample_minutes": int(len(stop_tot)),
+                "stopped_kwh": r(kwh, 1), "stopped_cost_inr": r(cost, 0),
+                "annual_stopped_kwh": r(kwh * self.annual_factor, 0),
+                "annual_stopped_inr": r(cost * self.annual_factor, 0),
+                "message": (f"With production stopped, the compressors still draw {s_kw:.0f} kW, {share:.0f}% of their "
+                            f"load while producing. Nothing should be using air, so this is leaks, open valves or "
+                            f"compressors that should be off.")}
+
     @cached_property
     def leaks(self) -> dict:
         """Standard no-demand leak test: leak % = on-load time / total time while nothing uses air."""
         c = self.mac[self.mac["device"] == self.det["compressor"]]
         if c.empty:
             return {"status": "no_compressor"}
+        if c["loaded_s"].notna().sum() == 0:
+            return self._air_no_demand()
         overall = self._leak_on(c)
         daily = []
         for d, g in c.groupby("date"):
@@ -321,14 +394,16 @@ class Engine:
         p, contract = self.inc, self.site["contract_demand_kva"]
         thr, warn = self.tar["pf_threshold"], self.det["pf_warn"]
         loaded = p[p["kw"] > 0.1 * contract]
-        pf_all = float(p["kwh"].sum() / p["kvah"].sum()) if p["kvah"].sum() else None
+        pf_all = float(p["kwh"].sum() / p["kvah"].sum()) if self.pf_metered and p["kvah"].sum() else None
+        # demand is billed per kVA; where only kW is metered, kW is shown as a lower bound
+        demand_col = "kva" if self.pf_metered else "kw"
 
         daily = []
-        for d, g in loaded.groupby("date"):
+        for d, g in (loaded.groupby("date") if self.pf_metered else []):
             daily.append({"date": d.isoformat(), "pf": r(g["kwh"].sum() / g["kvah"].sum(), 3),
                           "hours_below_threshold": r((g["pf"] < thr).sum() / 60, 1)})
 
-        md = p.set_index("time")["kva"].resample("30min").mean().dropna()
+        md = p.set_index("time")[demand_col].resample("30min").mean().dropna()
         md_local = md.copy()
         md_local.index = md_local.index.tz_convert(self.site.get("timezone", "Asia/Kolkata"))
         exceed = md_local[md_local > contract]
@@ -337,7 +412,7 @@ class Engine:
         excess_monthly = excess_kva * self.tar["demand_inr_per_kva_month"] * self.tar["excess_demand_multiplier"]
 
         # APFC health: a sustained PF drop after a good period means failed capacitor steps
-        apfc = {"status": "ok"}
+        apfc = {"status": "ok" if self.pf_metered else "not_metered"}
         good = [x for x in daily if x["pf"] is not None and x["pf"] >= 0.97]
         if daily and good and daily[-1]["pf"] is not None and daily[-1]["pf"] < warn:
             since = next((x["date"] for x in daily if x["date"] > good[-1]["date"] and x["pf"] < warn), daily[-1]["date"])
@@ -354,11 +429,12 @@ class Engine:
         penalty_monthly = 0.0
         if pf_all is not None and pf_all < thr:
             monthly_energy_cost = float(p["cost"].sum()) * 30 / self.window_days
-            penalty_monthly = self.tar["pf_penalty_pct_per_0_01"] * (thr - pf_all) / 0.01 / 100 * monthly_energy_cost
+            penalty_monthly = pf_penalty_pct(pf_all, self.tar) / 100 * monthly_energy_cost
 
         return {
-            "pf": r(pf_all, 3), "pf_threshold": thr, "pf_daily": daily,
-            "hours_below_threshold": r((loaded["pf"] < thr).sum() / 60, 1),
+            "pf": r(pf_all, 3), "pf_threshold": thr, "pf_daily": daily, "pf_metered": self.pf_metered,
+            "demand_basis": "kVA" if self.pf_metered else "kW (kVA not metered: kW is a lower bound)",
+            "hours_below_threshold": r((loaded["pf"] < thr).sum() / 60, 1) if self.pf_metered else None,
             "contract_demand_kva": contract, "max_demand_kva": r(max_md, 1),
             "demand_exceeded_blocks": [{"block_start": t.isoformat(), "kva": r(v, 1)} for t, v in exceed.items()],
             "excess_kva": r(excess_kva, 1), "excess_demand_cost_inr_per_month": r(excess_monthly, 0),
@@ -400,14 +476,30 @@ class Engine:
     # ------------------------------------------------------------ carbon
     @cached_property
     def carbon(self) -> dict:
+        """Scope 2 (location-based) carbon: CO2 = electricity (kWh) x grid emission factor (kg CO2/kWh)."""
         t = self._totals(self.inc)
+        money = [x for x in self.recommendations if x.get("savings_kind") is None]
+        cut_kwh = float(sum(x["savings_kwh_per_year"] for x in money))
+        annual_kwh = float(t["kwh"]) * self.annual_factor
         return {
             "plant": self.site["name"], "location": self.site.get("location"), "product": self.site.get("product"),
-            "period": self.period(), "pieces": t["pieces"], "electricity_kwh": t["kwh"],
+            "unit_singular": self.site.get("unit_singular", "unit"), "unit_plural": self.site.get("unit_plural", "units"),
+            "period": self.period(), "units": t["units"], "electricity_kwh": t["kwh"],
             "emission_factor_kg_per_kwh": self.ef,
+            "emission_factor_source": self.tar.get("emission_factor_source", ""),
+            "formula": "CO2 (kg) = electricity used (kWh) x grid emission factor (kg CO2 per kWh); "
+                       "per unit = CO2 / units produced",
             "scope": "Scope 2 (purchased electricity), location-based",
-            "total_co2_kg": t["co2_kg"], "kg_co2_per_piece": t["kg_co2_per_piece"],
-            "daily": [{"date": d["date"], "kg_co2_per_piece": d["kg_co2_per_piece"]} for d in self.overview["daily"]],
+            "total_co2_kg": t["co2_kg"], "kg_co2_per_unit": t["kg_co2_per_unit"],
+            "reduction": {
+                "annual_co2_t": r(annual_kwh * self.ef / 1000, 1),
+                "avoidable_kwh_per_year": r(cut_kwh, 0),
+                "avoidable_co2_t_per_year": r(cut_kwh * self.ef / 1000, 1),
+                "avoidable_pct": r(cut_kwh / annual_kwh * 100, 1) if annual_kwh else None,
+                "how": "Every kWh GreenGauge stops (machines left running, air made for nothing, oversized "
+                       "demand) is a kWh the grid does not generate, so CO2 falls by kWh saved x factor.",
+            },
+            "daily": [{"date": d["date"], "kg_co2_per_unit": d["kg_co2_per_unit"]} for d in self.overview["daily"]],
         }
 
     # ------------------------------------------------------------ recommendations
@@ -422,7 +514,15 @@ class Engine:
             recs.append(k)
 
         lk = self.leaks
-        if lk.get("status") in ("warning", "alarm") and lk["annual_recoverable_inr"] > 0:
+        if lk.get("method") == "air demand with no production" and lk.get("status") == "warning":
+            add(id="air_leak_survey", category="compressed_air", confidence="medium",
+                title="Leak survey and isolate the air header when the line stops",
+                finding=lk["message"],
+                action="Ultrasonic leak survey; fit a solenoid valve to isolate the main air header when production "
+                       "stops, and switch the compressors off. (Energy saved is counted under the compressors' "
+                       "'stop running' fixes, so it is not added twice.)",
+                capex_inr=rc["leak_repair_capex_inr"], savings_inr_per_year=0, savings_kind="counted in stop-idle fixes")
+        if lk.get("status") in ("warning", "alarm") and lk.get("annual_recoverable_inr", 0) > 0:
             add(id="fix_air_leaks", category="compressed_air", confidence="high",
                 title="Fix compressed-air leaks",
                 finding=f"Leak test shows {lk['leak_pct']}% of compressor capacity lost to leaks "
@@ -472,7 +572,7 @@ class Engine:
                 add(id=f"inspect_{mo['device']}", category="maintenance",
                     confidence="high" if mo["status"] == "alarm" else "medium",
                     title=f"Inspect the {mo['device'].replace('_', ' ')} motor",
-                    finding=f"Current imbalance is {mo['imbalance_pct']}% and rising "
+                    finding=f"Phase-load imbalance is {mo['imbalance_pct']}% and changing "
                             f"{mo['trend_pct_per_day'] or 0}%/day.{eta}",
                     action="Check terminal connections, supply voltage balance and bearings before it fails.",
                     capex_inr=rc["motor_inspection_capex_inr"],
@@ -511,7 +611,7 @@ class Engine:
 
         recent = self.inc[self.inc["time"] > T - pd.Timedelta(minutes=lookback_minutes)]
         loaded = recent[recent["kw"] > 0.1 * self.site["contract_demand_kva"]]
-        if len(loaded) >= 10:
+        if len(loaded) >= 10 and self.pf_metered and loaded["kvah"].sum() > 0:
             pf = float(loaded["kwh"].sum() / loaded["kvah"].sum())
             if pf < self.det["pf_warn"]:
                 sev = "alarm" if pf < self.tar["pf_threshold"] else "warning"
@@ -526,25 +626,26 @@ class Engine:
         cur = self.inc[self.inc["time"] >= block]
         contract = self.site["contract_demand_kva"]
         if len(cur) >= 5:
-            kva = float(cur["kva"].mean())
+            kva = float(cur["kva"].mean()) if self.pf_metered else float(cur["kw"].mean())
+            unit = "kVA" if self.pf_metered else "kW"
             if kva >= contract * self.det["md_warning_pct"] / 100:
                 sev = "alarm" if kva > contract else "warning"
                 out.append({"id": f"md:{block.isoformat()}", "severity": sev, "category": "max_demand",
                             "device": "main_incomer", "since": block.tz_convert(tz).isoformat(),
                             "title": "Maximum demand close to contract limit" if sev == "warning" else "Contract demand exceeded",
-                            "message": f"This half-hour is averaging {kva:.0f} kVA against a {contract} kVA contract. "
+                            "message": f"This half-hour is averaging {kva:.0f} {unit} against a {contract} kVA contract. "
                                        f"Delay starting large loads until the next block.",
-                            "values": {"kva": r(kva, 1), "contract_kva": contract}})
+                            "values": {"kva": r(kva, 1), "contract_kva": contract, "unit": unit}})
 
         for mo in self.motors["machines"]:
             if mo["status"] in ("warning", "alarm"):
                 out.append({"id": f"motor:{mo['device']}:{mo['status']}", "severity": mo["status"],
                             "category": "motor_health", "device": mo["device"], "since": mo["daily"][-1]["date"],
                             "title": f"{mo['device'].replace('_', ' ').capitalize()} motor needs inspection",
-                            "message": f"Current imbalance is {mo['imbalance_pct']}% "
+                            "message": f"Phase-load imbalance is {mo['imbalance_pct']}% "
                                        f"(alarm at {self.det['motor_imbalance_alarm_pct']}%). "
                                        f"Schedule an inspection before it fails.",
-                            "values": {"imbalance_pct": mo["imbalance_pct"]}})
+                            "values": {"imbalance_pct": mo["imbalance_pct"], "alarm_pct": self.det["motor_imbalance_alarm_pct"]}})
 
         sev_order = {"alarm": 0, "warning": 1}
         out.sort(key=lambda a: sev_order.get(a["severity"], 2))
@@ -581,7 +682,7 @@ class Engine:
         money = [x for x in recs if x.get("savings_kind") is None]
         b = self.baseline
         return {
-            "plant": {k: self.site.get(k) for k in ("name", "location", "product", "contract_demand_kva")},
+            "plant": {k: self.site.get(k) for k in ("name", "location", "product", "contract_demand_kva", "unit_singular", "unit_plural", "industry", "data_source")},
             "period": self.period(),
             "totals": self.overview["totals"],
             "waste": {

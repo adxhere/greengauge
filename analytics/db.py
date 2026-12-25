@@ -2,7 +2,7 @@
 Loads readings from TimescaleDB into DataFrames for the analytics engine.
 
 "Now" is the latest reading in the database, not the wall clock, so the analytics
-work the same on replayed simulator data and on a live plant.
+work the same on replayed recorded data and on a live plant.
 """
 from __future__ import annotations
 
@@ -41,8 +41,34 @@ def latest_time(conn, plant_id: str):
         return cur.fetchone()[0]
 
 
-def load(plant_id: str, days: float) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return (incomer, machines) for the last `days` of data, cached for a few seconds."""
+def production(conn, plant_id: str, since) -> pd.DataFrame:
+    """Units produced, as logged by the supervisor (or a counter). Empty if the table is missing."""
+    try:
+        return _query(conn, "SELECT time, units, note, source FROM production_log "
+                            "WHERE plant_id = %s AND time > %s ORDER BY time", (plant_id, since),
+                      ["time", "units", "note", "source"])
+    except psycopg.errors.UndefinedTable:
+        conn.rollback()
+        return pd.DataFrame(columns=["time", "units", "note", "source"])
+
+
+def log_production(plant_id: str, when, units: int, note: str = "", source: str = "supervisor") -> None:
+    with psycopg.connect(DB_URL) as conn, conn.cursor() as cur:
+        cur.execute("CREATE TABLE IF NOT EXISTS production_log (time TIMESTAMPTZ NOT NULL, plant_id TEXT NOT NULL, "
+                    "units INTEGER NOT NULL, note TEXT, source TEXT, entered_at TIMESTAMPTZ DEFAULT now())")
+        cur.execute("INSERT INTO production_log (time, plant_id, units, note, source) VALUES (%s, %s, %s, %s, %s)",
+                    (when, plant_id, units, note, source))
+    with _lock:
+        _cache.clear()
+
+
+def latest(plant_id: str):
+    with psycopg.connect(DB_URL) as conn:
+        return latest_time(conn, plant_id)
+
+
+def load(plant_id: str, days: float) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Return (incomer, machines, production) for the last `days` of data, cached for a few seconds."""
     with psycopg.connect(DB_URL) as conn:
         latest = latest_time(conn, plant_id)
         if latest is None:
@@ -57,14 +83,15 @@ def load(plant_id: str, days: float) -> tuple[pd.DataFrame, pd.DataFrame]:
                            "WHERE plant_id = %s AND time > %s ORDER BY time", (plant_id, since), INC_COLS)
         mac = _query(conn, f"SELECT {', '.join(MAC_COLS)} FROM machine_readings "
                            "WHERE plant_id = %s AND time > %s ORDER BY time", (plant_id, since), MAC_COLS)
+        prod = production(conn, plant_id, since)
     for df in (inc, mac):
         for c in df.columns:
             if c not in ("time", "device", "status", "shift", "producing"):
                 df[c] = pd.to_numeric(df[c], errors="coerce")
     with _lock:
         _cache.clear()
-        _cache[key] = (time.monotonic(), (inc, mac))
-    return inc, mac
+        _cache[key] = (time.monotonic(), (inc, mac, prod))
+    return inc, mac, prod
 
 
 def timeseries(plant_id: str, device: str, hours: float, bucket_minutes: int) -> pd.DataFrame:

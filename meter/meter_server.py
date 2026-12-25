@@ -2,18 +2,21 @@
 """
 GreenGauge Modbus meter emulator.
 
-Replays simulator output as a set of live Modbus TCP energy meters:
-unit 1 is the main incomer, units 11-17 are clamp-on CT meters on each machine
+Replays recorded meter data as a set of live Modbus TCP energy meters:
+unit 1 is the main incomer, units 11-19 are clamp-on CT meters on individual machines
 (see config/devices.yaml and common/registers.py for the register map).
 
-Time runs faster than real life (SPEED simulated seconds per real second;
-the default 60 plays one simulated minute every second), and the scenario
-can be switched live over MQTT, which is how you "flip a fault switch" in the demo:
+The data shipped with GreenGauge is a REAL factory's meters (open dataset, see replay_data/README.md),
+so the pipeline is exercised on real loads. Values the source did not measure are sent as
+"not available" (NaN / 0xFFFF), never made up.
 
-  mosquitto_pub -t greengauge/control/scenario -m leak
+Time runs faster than real life (SPEED data-seconds per real second; the default 60 plays one
+minute every second). With several data folders, the one replayed can be switched live over MQTT:
+
+  mosquitto_pub -t greengauge/control/scenario -m factory
 
 Usage:
-  python meter_server.py --data ../data --scenario healthy --speed 60
+  python meter/meter_server.py --data replay_data --scenario factory --speed 60 --start "2025-11-22 17:00"
 """
 import argparse
 import asyncio
@@ -31,6 +34,7 @@ from pymodbus.server import StartAsyncTcpServer
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from common.registers import N_REGISTERS, SHIFT_CODES, STATUS_CODES, encode  # noqa: E402
+from common.scenario import data_file, is_scenario  # noqa: E402
 
 log = logging.getLogger("meter")
 FIELDS = ["kw", "kvar", "kva", "pf", "voltage", "ia", "ib", "ic"]
@@ -45,10 +49,10 @@ def to_unix(series: pd.Series) -> np.ndarray:
 # ---------------------------------------------------------------- data loading
 def load_scenario(folder: Path, devices: list[dict]) -> dict:
     """Load one scenario folder into numpy arrays, one entry per device."""
-    inc = pd.read_csv(folder / "incomer.csv")
+    inc = pd.read_csv(data_file(folder, "incomer"))
     ts = to_unix(inc["timestamp"])
     n = len(inc)
-    mac = pd.read_csv(folder / "machines.csv", dtype={"fault_label": "string"})
+    mac = pd.read_csv(data_file(folder, "machines"), dtype={"fault_label": "string"})
     mac["ts"] = to_unix(mac["timestamp"])
 
     data = {"ts": ts, "n": n, "devices": {}}
@@ -65,10 +69,11 @@ def load_scenario(folder: Path, devices: list[dict]) -> dict:
                 raise SystemExit(f"{folder.name}: machine '{dev['name']}' has {len(m)} rows, expected {n}")
             d = {f: m[f].to_numpy(float) for f in ("kw", "kvar", "ia", "ib", "ic")}
             d["kva"] = np.sqrt(d["kw"] ** 2 + d["kvar"] ** 2)
-            d["pf"] = np.where(d["kva"] > 0, d["kw"] / np.maximum(d["kva"], 1e-9), 1.0)
+            d["pf"] = np.where(d["kva"] > 0, d["kw"] / np.maximum(d["kva"], 1e-9),
+                               np.where(np.isnan(d["kva"]), np.nan, 1.0))   # unknown when kVAr isn't measured
             d["voltage"] = inc["voltage"].to_numpy(float)
             d["status"] = m["status"].map(STATUS_CODES).fillna(0).to_numpy(int)
-            d["loaded_s"] = m["loaded_s"].fillna(0).to_numpy(int)
+            d["loaded_s"] = m["loaded_s"].fillna(0xFFFF).to_numpy(int)   # 0xFFFF = not available
         data["devices"][dev["unit"]] = d
     return data
 
@@ -104,7 +109,8 @@ class Meters:
         for dev in self.devices:
             u = dev["unit"]
             d = data["devices"][u]
-            self.energy_wh[u] += d["kw"][i] * 1000 / 60
+            if not np.isnan(d["kw"][i]):          # a gap in the data doesn't move the energy counter
+                self.energy_wh[u] += d["kw"][i] * 1000 / 60
             v = {f: d[f][i] for f in FIELDS}
             v["timestamp"] = ts
             v["energy_wh"] = self.energy_wh[u]
@@ -154,9 +160,9 @@ async def run(args):
     devices = cfg["devices"]
 
     data_root = Path(args.data)
-    folders = sorted(p for p in data_root.iterdir() if (p / "incomer.csv").exists()) if data_root.exists() else []
+    folders = sorted(p for p in data_root.iterdir() if is_scenario(p)) if data_root.exists() else []
     if not folders:
-        raise SystemExit(f"No scenarios found in {data_root}. Run simulator/generate_scenarios.py first.")
+        raise SystemExit(f"No meter data found in {data_root} (expected a folder with incomer.csv[.gz] and machines.csv[.gz]).")
     scenarios = {}
     for f in folders:
         scenarios[f.name] = load_scenario(f, devices)
@@ -196,8 +202,8 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("pymodbus").setLevel(logging.WARNING)
     ap = argparse.ArgumentParser(description="GreenGauge Modbus meter emulator")
-    ap.add_argument("--data", default=os.getenv("DATA_DIR", str(ROOT / "data")))
-    ap.add_argument("--scenario", default=os.getenv("SCENARIO", "healthy"))
+    ap.add_argument("--data", default=os.getenv("DATA_DIR", str(ROOT / "replay_data")))
+    ap.add_argument("--scenario", default=os.getenv("SCENARIO", "factory"))
     ap.add_argument("--speed", type=float, default=float(os.getenv("SPEED", "60")),
                     help="simulated seconds per real second (60 = 1 sim-minute per second)")
     ap.add_argument("--start", default=os.getenv("START", ""),

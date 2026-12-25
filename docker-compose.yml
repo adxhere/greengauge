@@ -1,17 +1,11 @@
 # GreenGauge data pipeline
-#   simulated plant -> Modbus meters -> gateway -> MQTT -> ingester -> TimescaleDB
+#   real factory meter data (replayed) -> Modbus meters -> gateway -> MQTT -> ingester -> TimescaleDB
 #
 #   docker compose up --build        start everything
 #   docker compose down              stop (data is kept)
 #   docker compose down -v           stop and wipe the database + generated data
 
 services:
-  simgen:            # one-shot: generates the demo scenarios (skips if they already exist)
-    build: .
-    command: python simulator/generate_scenarios.py --out /data --days 7
-    volumes:
-      - simdata:/data
-
   mqtt:
     image: eclipse-mosquitto:2
     ports:
@@ -36,23 +30,20 @@ services:
       timeout: 3s
       retries: 20
 
-  meter:             # the simulated plant's energy meters
+  meter:             # Modbus meters replaying a real factory's recorded data (replay_data/README.md)
     build: .
     command: python meter/meter_server.py --data /data
     environment:
-      SCENARIO: ${SCENARIO:-healthy}
+      SCENARIO: ${SCENARIO:-factory}
       SPEED: ${SPEED:-60}
-      START: ${START:-2026-09-10 05:50}
+      START: ${START:-2025-11-22 17:00}
       MQTT_HOST: mqtt
     ports:
       - "5020:5020"
     volumes:
-      - simdata:/data:ro
+      - ./replay_data:/data:ro
     depends_on:
-      simgen:
-        condition: service_completed_successfully
-      mqtt:
-        condition: service_started
+      - mqtt
 
   gateway:           # edge gateway: Modbus -> MQTT
     build: .
@@ -78,11 +69,12 @@ services:
     command: uvicorn analytics.app:app --host 0.0.0.0 --port 8000
     environment:
       DATABASE_URL: postgresql://greengauge:greengauge@db:5432/greengauge
-      START: ${START:-2026-09-10 05:50}
+      START: ${START:-2025-11-22 17:00}
+      SCENARIO: ${SCENARIO:-factory}
     ports:
       - "8000:8000"
     volumes:
-      - simdata:/data:ro       # lets tools/backfill.py read the scenarios
+      - ./replay_data:/data:ro   # lets tools/backfill.py load the history
     depends_on:
       db:
         condition: service_healthy
@@ -113,5 +105,4 @@ services:
       - db
 
 volumes:
-  simdata:
   dbdata:

@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -39,19 +40,26 @@ DASHBOARD_URL = os.getenv("DASHBOARD_URL", "").strip()
 # minutes before the same kind of alert on the same machine is sent again
 COOLDOWN = {"idle_running": 0, "air_leak": 360, "power_factor": 240, "max_demand": 120, "motor_health": 720}
 
+# Machine names in each language. Numbered machines (press_2, compressor_1) use the base name + number.
 NAMES = {
-    "en": {"air_compressor": "Air compressor", "dust_collector_fan": "Dust collector fan", "sand_mixer": "Sand mixer",
-           "shot_blast": "Shot blast", "cooling_pump": "Cooling pump", "induction_furnace": "Induction furnace",
-           "lighting_aux": "Lighting", "main_incomer": "Main incomer"},
-    "ta": {"air_compressor": "காற்று அமுக்கி (கம்ப்ரஸர்)", "dust_collector_fan": "தூசு சேகரிப்பான் விசிறி",
-           "sand_mixer": "மணல் கலவை இயந்திரம்", "shot_blast": "ஷாட் பிளாஸ்ட் இயந்திரம்",
-           "cooling_pump": "குளிரூட்டும் பம்ப்", "induction_furnace": "இண்டக்ஷன் உலை",
-           "lighting_aux": "விளக்குகள்", "main_incomer": "முதன்மை மின் இணைப்பு"},
+    "en": {"compressor": "Air compressor", "extraction_fan": "Extraction fan", "press": "Press", "mixer": "Mixer",
+           "air_handler": "Air handling unit", "main_incomer": "Main incomer", "pump": "Pump", "conveyor": "Conveyor",
+           "oven": "Oven", "chiller": "Chiller", "boiler_feed_pump": "Boiler feed pump"},
+    "ta": {"compressor": "காற்று அமுக்கி (கம்ப்ரஸர்)", "extraction_fan": "காற்று வெளியேற்றும் விசிறி",
+           "press": "பிரஸ் இயந்திரம்", "mixer": "கலவை இயந்திரம்", "air_handler": "காற்று கையாளும் அலகு",
+           "main_incomer": "முதன்மை மின் இணைப்பு", "pump": "பம்ப்", "conveyor": "கன்வேயர்", "oven": "அடுப்பு",
+           "chiller": "குளிர்விப்பான்", "boiler_feed_pump": "பாய்லர் நீர் பம்ப்"},
 }
 
 
 def name(dev: str, lang: str) -> str:
-    return NAMES.get(lang, {}).get(dev) or dev.replace("_", " ").capitalize()
+    table = NAMES.get(lang, {})
+    if dev in table:
+        return table[dev]
+    m = re.fullmatch(r"(.+?)_(\d+)", dev)
+    if m and m.group(1) in table:
+        return f"{table[m.group(1)]} {m.group(2)}"
+    return dev.replace("_", " ").capitalize()
 
 
 def inr(n) -> str:
@@ -101,17 +109,18 @@ def render(alert: dict, lang: str) -> str:
             return f"⚡ பவர் ஃபேக்டர் குறைவு: {pf:.2f} (0.95-க்கு மேல் இருக்க வேண்டும்). APFC கெபாசிட்டர் பேனலைச் சரிபார்க்கவும்."
         return f"⚡ Low power factor: {pf:.2f} (should be above 0.95). Check the APFC capacitor panel."
     if cat == "max_demand":
-        kva, contract = round(float(v.get("kva", 0))), v.get("contract_kva")
+        kva, contract, unit = round(float(v.get("kva", 0))), v.get("contract_kva"), v.get("unit", "kVA")
         if lang == "ta":
-            return (f"📈 இந்த அரை மணி நேரத்தில் தேவை {kva} kVA, ஒப்பந்த வரம்பு {contract} kVA. "
+            return (f"📈 இந்த அரை மணி நேரத்தில் தேவை {kva} {unit}, ஒப்பந்த வரம்பு {contract} kVA. "
                     f"அடுத்த அரை மணி நேரம் வரை பெரிய இயந்திரங்களைத் தொடங்க வேண்டாம்.")
-        return (f"📈 Demand is {kva} kVA this half-hour against a {contract} kVA contract. "
+        return (f"📈 Demand is {kva} {unit} this half-hour against a {contract} kVA contract. "
                 f"Hold off starting large machines until the next half-hour.")
     if cat == "motor_health":
-        x = float(v.get("imbalance_pct", 0))
+        x, alarm = float(v.get("imbalance_pct", 0)), v.get("alarm_pct", 20)
         if lang == "ta":
-            return f"🛠️ {n} மோட்டார்: மின்னோட்ட சமநிலையின்மை {x:.1f}% (5%-ல் அபாய நிலை). பழுதாகும் முன் பரிசோதனை செய்யவும்."
-        return f"🛠️ {n} motor: current imbalance {x:.1f}% (alarm at 5%). Schedule an inspection before it fails."
+            return (f"🛠️ {n} மோட்டார்: மூன்று கட்ட சுமை சமநிலையின்மை {x:.1f}% ({alarm}%-ல் அபாய நிலை). "
+                    f"பழுதாகும் முன் பரிசோதனை செய்யவும்.")
+        return f"🛠️ {n} motor: phase-load imbalance {x:.1f}% (alarm at {alarm}%). Schedule an inspection before it fails."
     return alert.get("message", "") if lang == "en" else ""
 
 

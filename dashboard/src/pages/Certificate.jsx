@@ -27,7 +27,7 @@ export default function Certificate({ days }) {
   const avoidedInPeriod = avoidT * 1000 * (c.period.days / 365);
   const perPieceAfter = c.pieces ? (c.total_co2_kg - avoidedInPeriod) / c.pieces : null;
   const daily = c.daily.slice(-7);
-  const worst = daily.filter((d) => d.kg_co2_per_piece !== null).reduce((a, d) => (!a || d.kg_co2_per_piece > a.kg_co2_per_piece ? d : a), null);
+  const worst = daily.filter((d) => d.kg_co2_per_unit !== null).reduce((a, d) => (!a || d.kg_co2_per_unit > a.kg_co2_per_unit ? d : a), null);
 
   return (
     <div className="cert-wrap">
@@ -54,7 +54,7 @@ export default function Certificate({ days }) {
         <div className="cert-body">
           <div>
             <div className="kick">{c.product} · {dateRange(c.period.start, c.period.end)}</div>
-            <h1>{num(c.kg_co2_per_piece, 2)} kg CO₂<br /><span>per casting</span></h1>
+            <h1>{num(c.kg_co2_per_unit, 2)} kg CO₂<br /><span>per casting</span></h1>
             <p className="lead">Electricity-related emissions for castings produced at {c.plant}, {c.location}, measured at the plant's main meter every minute.</p>
           </div>
           <div className="cert-table">
@@ -68,8 +68,8 @@ export default function Certificate({ days }) {
           {daily.length > 1 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div className="mono" style={{ fontSize: 11, letterSpacing: 1.4, color: '#4E6154' }}>KG CO₂ PER CASTING, DAILY</div>
-              <BarChart light data={daily.map((d) => ({ label: dayLabel(d.date), value: d.kg_co2_per_piece, highlight: worst && d.date === worst.date }))}
-                ariaLabel={`Daily kg CO2 per casting: ${daily.map((d) => d.kg_co2_per_piece ?? 'no production').join(', ')}`} />
+              <BarChart light data={daily.map((d) => ({ label: dayLabel(d.date), value: d.kg_co2_per_unit, highlight: worst && d.date === worst.date }))}
+                ariaLabel={`Daily kg CO2 per casting: ${daily.map((d) => d.kg_co2_per_unit ?? 'no production').join(', ')}`} />
             </div>
           )}
           {avoidT > 0 && (

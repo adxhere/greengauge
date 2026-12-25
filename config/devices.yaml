@@ -1,8 +1,12 @@
 # GreenGauge site configuration: which meters the gateway polls.
 # On a real plant this is the only file you would edit: point the gateway at the
 # plant's Modbus TCP gateway / meters and list each meter's unit ID.
+#
+# Demo plant: a REAL factory replayed from open data (Flynn et al. 2026, doi:10.5281/zenodo.19180972,
+# CC BY 4.0): a ~150-person manufacturing site in Ireland. "source_asset" is the anonymised meter ID
+# in that dataset, so every reading can be traced back to the source.
 
-plant_id: sri-murugan-castings
+plant_id: open-data-factory
 
 modbus:
   host: meter            # docker service name; use 127.0.0.1 when running locally
@@ -15,11 +19,18 @@ mqtt:
   topic_root: greengauge
 
 devices:
-  - {unit: 1,  name: main_incomer,       type: incomer}
-  - {unit: 11, name: induction_furnace,  type: machine}
-  - {unit: 12, name: air_compressor,     type: machine}
-  - {unit: 13, name: cooling_pump,       type: machine}
-  - {unit: 14, name: dust_collector_fan, type: machine}
-  - {unit: 15, name: sand_mixer,         type: machine}
-  - {unit: 16, name: shot_blast,         type: machine}
-  - {unit: 17, name: lighting_aux,       type: machine}
+  - {unit: 1,  name: main_incomer,   type: incomer, source_asset: mi_a}    # grid import meter
+  - {unit: 11, name: compressor_1,   type: machine, source_asset: comp_a}  # compressed air
+  - {unit: 12, name: compressor_2,   type: machine, source_asset: comp_b}
+  - {unit: 13, name: extraction_fan, type: machine, source_asset: ex_b}    # process air extraction
+  - {unit: 14, name: press_1,        type: machine, source_asset: p_k}     # hydraulic presses
+  - {unit: 15, name: press_2,        type: machine, source_asset: p_b}
+  - {unit: 16, name: press_3,        type: machine, source_asset: p_i}
+  - {unit: 17, name: press_4,        type: machine, source_asset: p_l}
+  - {unit: 18, name: mixer,          type: machine, source_asset: mix_a}
+  - {unit: 19, name: air_handler,    type: machine, source_asset: ahu_a}   # ventilation (allowed at night)
+
+# The data has no production counter, so "is the line producing?" comes from the presses' combined load.
+production_signal:
+  assets: [p_a, p_b, p_c, p_d, p_e, p_f, p_g, p_h, p_i, p_j, p_k, p_l, p_m, p_n]
+  producing_above_kw: 40

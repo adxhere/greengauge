@@ -1,0 +1,9 @@
+{
+  "source": "Flynn et al. 2026, doi:10.5281/zenodo.19180972 (CC BY 4.0)",
+  "window_local": "2025-11-10 to 2025-11-24",
+  "minutes": 20160,
+  "incomer_kwh": 99794,
+  "producing_share_pct": 84.5,
+  "after_hours_share_pct": 15.4,
+  "missing_incomer_minutes": 0
+}

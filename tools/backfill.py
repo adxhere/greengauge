@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """
-Instantly load simulated history into the database, so the analytics have a
-"before GreenGauge" baseline without waiting hours for the live replay.
+Instantly load the recorded meter history into the database, so the analytics have a
+baseline without waiting hours for the live replay.
 
-It loads everything from the start of the scenario up to --until (default: the
+It loads everything from the start of the data up to --until (default: the
 meter's START time), so the live stream carries on seamlessly from there.
 
 In Docker:
-  docker compose exec analytics python tools/backfill.py --scenario faulty
+  docker compose exec analytics python tools/backfill.py
 
 Any existing rows before --until are replaced.
 """
 import argparse
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -21,26 +22,28 @@ import psycopg
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from common.scenario import data_file, is_scenario  # noqa: E402
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=os.getenv("DATA_DIR", "/data" if Path("/data").exists() else str(ROOT / "data")))
-    ap.add_argument("--scenario", default="faulty")
-    ap.add_argument("--until", default=os.getenv("START", "2026-09-10 05:50"),
-                    help="load history up to this simulated time (IST)")
+    ap.add_argument("--data", default=os.getenv("DATA_DIR", "/data" if Path("/data").exists() else str(ROOT / "replay_data")))
+    ap.add_argument("--scenario", default=os.getenv("SCENARIO", "factory"))
+    ap.add_argument("--until", default=os.getenv("START", "2025-11-22 17:00"),
+                    help="load history up to this plant-clock time")
     ap.add_argument("--db", default=os.getenv("DATABASE_URL",
                                               "postgresql://greengauge:greengauge@127.0.0.1:5433/greengauge"))
     args = ap.parse_args()
 
     plant = yaml.safe_load((ROOT / "config" / "devices.yaml").read_text())["plant_id"]
     folder = Path(args.data) / args.scenario
-    if not (folder / "incomer.csv").exists():
-        raise SystemExit(f"Scenario data not found in {folder}")
+    if not is_scenario(folder):
+        raise SystemExit(f"Meter data not found in {folder}")
     until = pd.Timestamp(args.until, tz="Asia/Kolkata")
 
-    inc = pd.read_csv(folder / "incomer.csv")
-    mac = pd.read_csv(folder / "machines.csv", dtype={"fault_label": "string"})
+    inc = pd.read_csv(data_file(folder, "incomer"))
+    mac = pd.read_csv(data_file(folder, "machines"), dtype={"fault_label": "string"})
     inc = inc[pd.to_datetime(inc["timestamp"], utc=True) < until].copy()
     mac = mac[pd.to_datetime(mac["timestamp"], utc=True) < until].copy()
     if inc.empty:
@@ -51,7 +54,8 @@ def main():
     inc["pieces_total"] = inc["pieces"].cumsum()
     inc["shift"] = inc["shift"].fillna("")
     mac["kva"] = np.sqrt(mac["kw"] ** 2 + mac["kvar"] ** 2)
-    mac["pf"] = np.where(mac["kva"] > 0, mac["kw"] / mac["kva"].where(mac["kva"] > 0), 1.0)
+    # no reactive power measured -> power factor unknown (NaN), never assumed to be 1
+    mac["pf"] = np.where(mac["kva"] > 0, mac["kw"] / mac["kva"].where(mac["kva"] > 0), np.where(mac["kva"].isna(), np.nan, 1.0))
     mac["energy_kwh"] = (mac["kw"] / 60).groupby(mac["machine"]).cumsum()
     mac = mac.merge(inc[["timestamp", "voltage"]], on="timestamp")
 

@@ -17,18 +17,19 @@ addr  name          type     notes
 16    ic            float32  phase C current
 18    energy_wh     uint32   cumulative active energy, Wh
 20    status        uint16   0 off, 1 idle, 2 running           (machine meters)
-21    loaded_s      uint16   seconds loaded in the last minute  (compressor only)
+21    loaded_s      uint16   seconds loaded in the last minute  (compressor only; 0xFFFF = not available)
 22    pieces_total  uint32   production pulse counter           (incomer only)
 24    ambient_c     float32  ambient temperature                (incomer only)
-26    shift         uint16   0 none, 1 A, 2 B                   (incomer only)
+26    shift         uint16   0 none, 1 A, 2 B, 3 C                  (incomer only)
 27    producing     uint16   1 if the line is producing         (incomer only)
 """
 import struct
 
 N_REGISTERS = 28
+NOT_AVAILABLE_U16 = 0xFFFF   # float fields use NaN, the usual meter convention for "not measured"
 STATUS_CODES = {"off": 0, "idle": 1, "running": 2}
 STATUS_NAMES = {v: k for k, v in STATUS_CODES.items()}
-SHIFT_CODES = {"": 0, "A": 1, "B": 2}
+SHIFT_CODES = {"": 0, "A": 1, "B": 2, "C": 3}
 SHIFT_NAMES = {v: k for k, v in SHIFT_CODES.items()}
 
 # (name, address, type)

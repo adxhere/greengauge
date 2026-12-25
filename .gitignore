@@ -1,6 +1,5 @@
 .venv/
 __pycache__/
-simulator/output/
 data/
 dashboard/node_modules/
 dashboard/dist/

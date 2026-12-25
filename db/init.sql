@@ -44,6 +44,16 @@ CREATE TABLE IF NOT EXISTS machine_readings (
 );
 SELECT create_hypertable('machine_readings', 'time', if_not_exists => TRUE);
 
+-- Units produced, entered by the supervisor at shift end (or pushed by a machine counter)
+CREATE TABLE IF NOT EXISTS production_log (
+    time        TIMESTAMPTZ NOT NULL,      -- end of the period the count covers
+    plant_id    TEXT        NOT NULL,
+    units       INTEGER     NOT NULL,
+    note        TEXT,
+    source      TEXT,                      -- supervisor / counter / demo
+    entered_at  TIMESTAMPTZ DEFAULT now()
+);
+
 -- Handy view: pieces produced per minute (difference of the cumulative counter)
 CREATE OR REPLACE VIEW incomer_with_pieces AS
 SELECT *,

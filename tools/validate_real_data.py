@@ -79,16 +79,12 @@ def tod_multiplier(hour: pd.Series, tariff: dict) -> np.ndarray:
     return mult
 
 
-def pf_penalty_pct(pf: float) -> float:
-    """TNERC low-PF compensation as % of consumption charges: 1%/0.01 (0.90-0.85), 1.5%/0.01 (0.85-0.75), 2%/0.01 below."""
-    if pf >= 0.90:
-        return 0.0
-    pct = min(0.90 - pf, 0.05) / 0.01 * 1.0
-    if pf < 0.85:
-        pct += min(0.85 - pf, 0.10) / 0.01 * 1.5
-    if pf < 0.75:
-        pct += (0.75 - pf) / 0.01 * 2.0
-    return pct
+def pf_penalty_pct(pf: float, tariff: dict | None = None) -> float:
+    """TNERC low-PF compensation (% of consumption charges); shared with the analytics engine."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from analytics.engine import pf_penalty_pct as _pf
+    return _pf(pf, tariff or {"pf_threshold": 0.90})
 
 
 def analyse(d: pd.DataFrame, tariff: dict) -> dict:
@@ -207,7 +203,7 @@ def analyse(d: pd.DataFrame, tariff: dict) -> dict:
     out["carbon"] = {
         "dataset_reported_co2_t": round(float(d["co2_t"].sum()), 1),
         "implied_grid_factor_kg_per_kwh": round(implied, 3),
-        "co2_t_at_indian_grid_factor_0_710": round(total_kwh * 0.710 / 1000, 1),
+        "co2_t_at_indian_grid_factor_0_675": round(total_kwh * 0.675 / 1000, 1),
     }
     return out
 
