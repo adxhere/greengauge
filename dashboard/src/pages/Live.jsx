@@ -55,11 +55,11 @@ export default function Live() {
               <>
                 <div>
                   <div className="label">Power factor</div>
-                  <div className="big" style={{ marginTop: 6 }}>{lv.pf?.toFixed(2)}</div>
+                  <div className="big" style={{ marginTop: 6 }}>{lv.pf !== null ? lv.pf.toFixed(2) : <span className="muted" style={{ fontSize: 22 }}>not metered</span>}</div>
                 </div>
                 <div>
                   <div className="label">Demand</div>
-                  <div className="big" style={{ marginTop: 6 }}>{Math.round(lv.kva)}<small className="muted"> kVA</small></div>
+                  <div className="big" style={{ marginTop: 6 }}>{Math.round(lv.kva ?? lv.kw)}<small className="muted"> {lv.kva !== null ? 'kVA' : 'kW'}</small></div>
                   <div className="sub">of {lv.contract_demand_kva} kVA contract</div>
                 </div>
               </>
@@ -93,19 +93,20 @@ export default function Live() {
 
       <section className="grid cols-4" aria-label="Machines">
         <IncomerCard lv={lv} />
-        {lv.machines.map((m) => <MachineCard key={m.device} m={m} leak={m.device === 'air_compressor' ? leakAlert : null} state={lv.state} />)}
+        {lv.machines.map((m) => <MachineCard key={m.device} m={m} leak={leakAlert && leakAlert.device === m.device ? leakAlert : null} state={lv.state} />)}
       </section>
     </>
   );
 }
 
 function IncomerCard({ lv }) {
-  const pct = Math.min((lv.kva / lv.contract_demand_kva) * 100, 100);
-  const over = lv.kva > lv.contract_demand_kva;
+  const d = lv.kva ?? lv.kw;
+  const pct = Math.min((d / lv.contract_demand_kva) * 100, 100);
+  const over = d > lv.contract_demand_kva;
   return (
     <div className="machine">
-      <div className="top"><span className="name">Main incomer</span><span className="mono muted" style={{ fontSize: 10 }}>PF {lv.pf?.toFixed(2)}</span></div>
-      <div className="kw">{Math.round(lv.kva)}<small> kVA</small></div>
+      <div className="top"><span className="name">Main incomer</span><span className="mono muted" style={{ fontSize: 10 }}>PF {lv.pf !== null ? lv.pf.toFixed(2) : 'N/A'}</span></div>
+      <div className="kw">{Math.round(d)}<small> {lv.kva !== null ? 'kVA' : 'kW'}</small></div>
       <div className="bar-track"><div className={`bar-fill${over ? ' over' : ''}`} style={{ width: `${pct}%` }} /></div>
       <div className="mono muted" style={{ fontSize: 10 }}>OF {lv.contract_demand_kva} kVA CONTRACT</div>
     </div>
@@ -128,7 +129,7 @@ function MachineCard({ m, leak, state }) {
   } else if (leak) {
     note = 'Running. Leak test shows air being lost.';
   } else {
-    note = state === 'after_hours' ? 'Allowed to run after hours.' : 'Running normally.';
+    note = state === 'after_hours' ? 'Allowed to run after hours.' : m.status === 'idle' ? 'Powered, not working.' : 'Running normally.';
   }
   return (
     <div className={cls}>

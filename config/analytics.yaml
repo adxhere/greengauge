@@ -6,11 +6,11 @@
 site:
   plant_id: open-data-factory
   name: "Open-data factory"
-  location: "Ireland (real meter data, priced at the Tamil Nadu HT tariff)"
+  location: "Ireland, open meter dataset"
   product: "Pressed parts"
   unit_singular: unit           # what one "unit" is in this plant: a part, a kg, a metre of fabric, a bottle...
   unit_plural: units
-  industry: "Discrete manufacturing (hydraulic presses, compressed air, extraction)"
+  industry: "Discrete manufacturing: presses, compressed air"
   data_source: "Flynn, Murphy, Walsh & Riordan (2026), Data 11(5):101; dataset doi:10.5281/zenodo.19180972 (CC BY 4.0)"
   timezone: Asia/Kolkata        # the replay keeps the plant's wall-clock time and reads it as Indian time
   contract_demand_kva: 650      # ASSUMPTION for the replay: the dataset has kW only (annual 30-min peak 561 kW)
@@ -31,8 +31,10 @@ tariff:
     - {pf_at_least: 0.85, pct_per_0_01: 1.0}
     - {pf_at_least: 0.75, pct_per_0_01: 1.5}
     - {pf_at_least: 0.0,  pct_per_0_01: 2.0}
-  # ASSUMPTION (not from the tariff order; confirm with the DISCOM / the plant's own bills):
-  excess_demand_multiplier: 2.0          # demand above contract billed at this multiple
+  # TN Electricity Supply Code reg. 5(2)(i) (as amended, TNERC 2023): HT demand charges are on the kVA recorded
+  # in the month or a Commission-declared share of sanctioned demand, whichever is higher, and
+  # "the exceeded demand shall alone be charged at double the normal rate".
+  excess_demand_multiplier: 2.0
   # Not modelled: Tamil Nadu electricity tax (5% ad valorem), so rupee savings are slightly understated.
   # Source: CEA CO2 Baseline Database for the Indian Power Sector, Version 22.0 (August 2026):
   # all-India weighted average emission factor for FY 2025-26 = 0.675 tCO2/MWh (= kg CO2/kWh).

@@ -11,9 +11,10 @@ function niceDomain(values, pad = 1) {
 }
 
 // Daily bars with an optional dashed target line. data: [{label, value, highlight}]
-export function BarChart({ data, target, targetLabel, format = (v) => v.toFixed(1), ariaLabel, light = false }) {
+export function BarChart({ data, target, targetLabel, format = (v) => v.toFixed(1), ariaLabel, light = false, zero = false }) {
   const W = 640, H = 232, L = 44, R = 630, T = 22, B = 190;
-  const [lo, hi] = niceDomain([...data.map((d) => d.value), target], 1.2);
+  let [lo, hi] = niceDomain([...data.map((d) => d.value), target], 1.2);
+  if (zero) { lo = 0; const m = Math.max(...data.map((d) => d.value || 0), target || 0) * 1.12; const step = 10 ** Math.floor(Math.log10(m || 1)); hi = Math.ceil(m / step) * step || 1; }
   const y = (v) => B - ((v - lo) / (hi - lo)) * (B - T);
   const slot = (R - L) / Math.max(data.length, 1);
   const bw = Math.min(44, slot * 0.55);
@@ -151,7 +152,7 @@ export function Gauge({ value, limit, unit = 'kVA', ariaLabel }) {
       <path d={`M30 130 A100 100 0 0 1 ${vx.toFixed(1)} ${vy.toFixed(1)}`} fill="none" stroke={over ? C.alarm : C.green} strokeWidth="18" strokeLinecap="round" />
       <line x1={i1} y1={j1} x2={i2} y2={j2} stroke={C.ink} strokeWidth="3" />
       <text x="130" y="112" textAnchor="middle" style={{ fontFamily: 'var(--display)' }} fontSize="38" fontWeight="700" fill={C.ink}>{Math.round(value)}</text>
-      <text x="130" y="134" textAnchor="middle" fontSize="12" fill={C.text}>{unit} · CONTRACT {limit}</text>
+      <text x="130" y="134" textAnchor="middle" fontSize="12" fill={C.text}>{unit} · CONTRACT {limit} kVA</text>
     </svg>
   );
 }

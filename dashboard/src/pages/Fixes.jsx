@@ -99,7 +99,7 @@ export default function Fixes({ days }) {
 
 function FixRow({ r, checked, onToggle }) {
   const risk = !!r.savings_kind;
-  let chipCls = 'neutral', chip = r.payback_months !== null ? `${r.payback_months} mo` : 'Risk';
+  let chipCls = 'neutral', chip = r.payback_months !== null ? `${r.payback_months} mo` : risk ? 'Risk' : 'Enabler';
   if (risk) chipCls = 'alarm';
   else if (r.payback_months <= 3) chipCls = 'ok';
   else if (r.payback_months > 12) chipCls = 'warn';
@@ -114,7 +114,9 @@ function FixRow({ r, checked, onToggle }) {
       <div className="num"><div className="label" style={{ fontSize: 10 }}>Cost</div><div className="v">{inr(r.capex_inr)}</div></div>
       <div className="num">
         <div className="label" style={{ fontSize: 10 }}>{risk ? 'Avoids' : 'Saves / yr'}</div>
-        <div className={`v ${risk ? 'alarm' : 'green'}`} style={{ fontWeight: 700 }}>{money(r.savings_inr_per_year)}{risk ? ' loss' : ''}</div>
+        {r.note && !r.savings_inr_per_year
+          ? <div className="v muted" style={{ fontSize: 12 }}>{r.note}</div>
+          : <div className={`v ${risk ? 'alarm' : 'green'}`} style={{ fontWeight: 700 }}>{money(r.savings_inr_per_year)}{risk ? ' loss' : ''}</div>}
       </div>
       <span className={`chip ${chipCls}`}>{chip}</span>
     </div>

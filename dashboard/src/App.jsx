@@ -6,9 +6,11 @@ import Live from './pages/Live.jsx';
 import Fixes from './pages/Fixes.jsx';
 import Health from './pages/Health.jsx';
 import Certificate from './pages/Certificate.jsx';
+import Evidence from './pages/Evidence.jsx';
+import { DemoUnitsProvider, SiteContext } from './units.jsx';
 
-const PAGES = { overview: Overview, live: Live, fixes: Fixes, health: Health, certificate: Certificate };
-const TITLES = { overview: 'Overview', live: 'Live plant', fixes: 'Fixes & payback', health: 'Plant health', certificate: 'Carbon certificate' };
+const PAGES = { overview: Overview, live: Live, fixes: Fixes, health: Health, certificate: Certificate, evidence: Evidence };
+const TITLES = { overview: 'Overview', live: 'Live plant', fixes: 'Fixes & payback', health: 'Plant health', certificate: 'Carbon certificate', evidence: 'Real-data evidence' };
 
 function currentPage() {
   const id = window.location.hash.replace(/^#\/?/, '');
@@ -32,7 +34,11 @@ export default function App() {
   const apiDown = health.error && !health.data;
   const waiting = health.data?.status === 'waiting_for_data';
 
+  const site = { unit_singular: 'unit', unit_plural: 'units', ...(config.data?.site || {}) };
+
   return (
+    <SiteContext.Provider value={site}>
+    <DemoUnitsProvider>
     <div className="app">
       <Sidebar page={page} plant={config.data?.site} />
       <main className="main">
@@ -40,13 +46,15 @@ export default function App() {
           <Waiting title="Can't reach the analytics service" text="The dashboard is up, but the analytics API isn't answering. Start the whole stack from the project folder:" cmd="docker compose up --build" />
         ) : waiting && health.data?.detail?.startsWith('Database') ? (
           <Waiting title="Database not reachable" text="The analytics service is up, but it can't reach the database. Make sure every container is running:" cmd="docker compose up" />
-        ) : waiting ? (
-          <Waiting title="Waiting for plant data" text="The analytics service is running, but there are no readings yet. Give the pipeline a minute, or load three days of history now:" cmd="docker compose exec analytics python tools/backfill.py --scenario faulty" />
+        ) : waiting && page !== 'evidence' ? (
+          <Waiting title="Waiting for plant data" text="The analytics service is running, but there are no readings yet. Give the pipeline a minute, or load the recorded history now:" cmd="docker compose exec analytics python tools/backfill.py" />
         ) : (
           <Page days={days} setDays={setDays} />
         )}
       </main>
     </div>
+    </DemoUnitsProvider>
+    </SiteContext.Provider>
   );
 }
 

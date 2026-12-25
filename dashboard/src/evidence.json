@@ -1,0 +1,225 @@
+{
+ "factory": {
+  "source": "Flynn, Murphy, Walsh & Riordan (2026), Data 11(5):101, doi:10.3390/data11050101; dataset doi:10.5281/zenodo.19180972, CC BY 4.0",
+  "facility": "Medium-scale manufacturing site in Ireland, ~150 staff, 43 metered assets",
+  "window": "23 May 2025 to 31 Dec 2025 (223 days, 15-minute data)",
+  "assumptions": [
+   "'Producing' = the presses' combined load above 40 kW.",
+   "A stop counts only if it lasts 2 h or more; the first 30 min are allowed.",
+   "Rupees: Tamil Nadu HT I-A, Rs 7.50/kWh with time-of-day rates (TNERC T.O. 6 of 2025), applied at the plant's local clock time.",
+   "CO2: CEA CO2 Baseline Database v22.0, 0.675 kg/kWh (FY 2025-26).",
+   "Avoidable = compressors, extraction fans, presses and mixers running during sustained stops. Ventilation, heating, lighting and similar loads are shown but not counted."
+  ],
+  "profile": {
+   "grid_import_kwh_in_window": 1226482,
+   "grid_import_kwh_per_year": 2034845,
+   "average_kw": 232.3,
+   "grid_meter_reliable_coverage_pct": 98.7,
+   "share_of_time_producing_pct": 86.4,
+   "share_of_time_in_sustained_stops_pct": 12.4,
+   "plant_load_when_stopped_median_kw": 88.3,
+   "plant_load_when_producing_median_kw": 268.1,
+   "schedule_seen": "Production runs 24 hours Monday 06:00 to early Saturday, a partial Saturday day shift, and stops overnight Saturday and most of Sunday."
+  },
+  "left_running": {
+   "stopped_hours_in_window": 664,
+   "avoidable_kwh_per_year": 36340,
+   "avoidable_inr_per_year": 287439,
+   "avoidable_co2_t_per_year": 24.5,
+   "avoidable_share_of_grid_import_pct": 1.8
+  },
+  "top_assets": [
+   {
+    "asset": "comp_a",
+    "type": "CompressedAir",
+    "counted_as_avoidable": true,
+    "what": "Compressors (stop, or isolate the header, when the line is stopped)",
+    "avg_kw_when_stopped": 9.03,
+    "kwh_in_window": 5436,
+    "kwh_per_year": 8898,
+    "inr_per_year": 70319,
+    "co2_t_per_year": 6.0
+   },
+   {
+    "asset": "p_i",
+    "type": "Press_Main",
+    "counted_as_avoidable": true,
+    "what": "Hydraulic presses idling (pump running, no pressing)",
+    "avg_kw_when_stopped": 7.72,
+    "kwh_in_window": 4648,
+    "kwh_per_year": 7609,
+    "inr_per_year": 60738,
+    "co2_t_per_year": 5.1
+   },
+   {
+    "asset": "p_e",
+    "type": "Press_Drive",
+    "counted_as_avoidable": true,
+    "what": "Press drives idling",
+    "avg_kw_when_stopped": 4.38,
+    "kwh_in_window": 2635,
+    "kwh_per_year": 4313,
+    "inr_per_year": 34135,
+    "co2_t_per_year": 2.9
+   },
+   {
+    "asset": "comp_b",
+    "type": "CompressedAir",
+    "counted_as_avoidable": true,
+    "what": "Compressors (stop, or isolate the header, when the line is stopped)",
+    "avg_kw_when_stopped": 3.49,
+    "kwh_in_window": 2103,
+    "kwh_per_year": 3443,
+    "inr_per_year": 26799,
+    "co2_t_per_year": 2.3
+   },
+   {
+    "asset": "p_k",
+    "type": "Press_Main",
+    "counted_as_avoidable": true,
+    "what": "Hydraulic presses idling (pump running, no pressing)",
+    "avg_kw_when_stopped": 2.05,
+    "kwh_in_window": 1237,
+    "kwh_per_year": 2024,
+    "inr_per_year": 15854,
+    "co2_t_per_year": 1.4
+   },
+   {
+    "asset": "p_g",
+    "type": "Press_Main",
+    "counted_as_avoidable": true,
+    "what": "Hydraulic presses idling (pump running, no pressing)",
+    "avg_kw_when_stopped": 1.92,
+    "kwh_in_window": 1154,
+    "kwh_per_year": 1889,
+    "inr_per_year": 15032,
+    "co2_t_per_year": 1.3
+   }
+  ],
+  "compressors": {
+   "assets": [
+    "comp_a",
+    "comp_b"
+   ],
+   "median_kw_producing": 29.2,
+   "median_kw_stopped": 18.2,
+   "stopped_load_as_share_of_producing_pct": 62.0,
+   "kwh_per_year_while_stopped": 12340,
+   "finding": "With the presses stopped, the two compressors still draw 18 kW, 62% of their load during production. With no air being used, that is air escaping through leaks or tools left on, or compressors that should be off."
+  },
+  "demand": {
+   "annual_peak_kw_30min": 560.7,
+   "median_kw_30min": 247.5,
+   "peak_to_median": 2.27,
+   "note": "The data has kW but not kVA, so demand charges (billed per kVA in Tamil Nadu) are not priced here."
+  }
+ },
+ "steel": {
+  "source": "UCI Steel Industry Energy Consumption (DAEWOO Steel Co. Ltd, Gwangyang, South Korea), Sathishkumar, Shin & Cho 2021, DOI 10.24432/C52G8C, CC BY 4.0",
+  "period": "01 Jan 2018 to 31 Dec 2018",
+  "note": "Main meter only: no production counts or machine meters. Rupee figures apply the Tamil Nadu HT I-A tariff to this plant's readings.",
+  "profile": {
+   "annual_kwh": 959637,
+   "average_kw": 109.5,
+   "production_load_kw_weekday_10_to_11": 270.3,
+   "night_floor_kw_median_02_to_07": 12.5,
+   "energy_cost_under_tn_tariff_inr": 7821402
+  },
+  "capacitors": {
+   "annual_pf": 0.903,
+   "months_below_0_90": 7,
+   "production_hours_below_0_90": 1376,
+   "production_hours_total": 3505,
+   "extra_kvar_needed_in_production_to_reach_0_98_p95": 175,
+   "pf_penalty_under_tn_tariff_inr_per_year": 63395,
+   "share_of_leading_kvarh_when_load_below_50kw_pct": 91.8,
+   "share_of_time_below_50kw_pct": 60.0,
+   "weekday_lunch_12_to_13": {
+    "load_kw": 32.1,
+    "leading_kvar": 74.9,
+    "lagging_kvar": 2.6
+   },
+   "leading_kvarh_per_year": 135638,
+   "monthly": [
+    {
+     "month": 1,
+     "pf": 0.918,
+     "penalty_inr": 0
+    },
+    {
+     "month": 2,
+     "pf": 0.931,
+     "penalty_inr": 0
+    },
+    {
+     "month": 3,
+     "pf": 0.929,
+     "penalty_inr": 0
+    },
+    {
+     "month": 4,
+     "pf": 0.915,
+     "penalty_inr": 0
+    },
+    {
+     "month": 5,
+     "pf": 0.899,
+     "penalty_inr": 406
+    },
+    {
+     "month": 6,
+     "pf": 0.893,
+     "penalty_inr": 3543
+    },
+    {
+     "month": 7,
+     "pf": 0.899,
+     "penalty_inr": 346
+    },
+    {
+     "month": 8,
+     "pf": 0.874,
+     "penalty_inr": 14862
+    },
+    {
+     "month": 9,
+     "pf": 0.867,
+     "penalty_inr": 15269
+    },
+    {
+     "month": 10,
+     "pf": 0.863,
+     "penalty_inr": 25768
+    },
+    {
+     "month": 11,
+     "pf": 0.895,
+     "penalty_inr": 3201
+    },
+    {
+     "month": 12,
+     "pf": 0.923,
+     "penalty_inr": 0
+    }
+   ],
+   "finding": "Under-compensated while machines run (power factor below 0.90 in 7 of 12 months), over-compensated when they stop (leading kVAr at lunch, after the shift and at weekends). This pattern is consistent with a fixed capacitor bank that never switches. An automatic (APFC) panel fixes both."
+  },
+  "max_demand": {
+   "annual_peak_kva": 661.3,
+   "saving": 320617,
+   "finding": "Each month's demand charge is set by its single worst half-hour. Avoiding just the 3 worst half-hours a month (by staggering start-ups) lowers the billed demand to the 4th-highest. Saving applies only where billed demand is above the minimum billing demand (a share of the sanctioned demand set by TNERC)."
+  },
+  "time_of_day": {
+   "share_of_kwh_in_tn_peak_windows_pct": 36.0,
+   "peak_surcharge_inr_per_year": 647377,
+   "note": "Exposure, not a saving: shifting any of it depends on the production plan."
+  },
+  "anomalies": {
+   "model": "daily kWh by day of week, fitted Jan-Jun 2018, tested Jul-Dec 2018; flag at |z| > 2.5",
+   "days_flagged": 17,
+   "low_days": 12,
+   "low_days_matching_holidays_or_shutdowns": 12,
+   "high_days": 5
+  }
+ }
+}

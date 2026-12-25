@@ -183,7 +183,7 @@ class Engine:
     def overview(self) -> dict:
         daily = []
         for d, g in self.inc.groupby("date"):
-            daily.append({"date": d.isoformat(), **self._totals(g)})
+            daily.append({"date": d.isoformat(), "hours": r(len(g) / 60, 1), **self._totals(g)})
         return {"period": self.period(), "totals": self._totals(self.inc), "daily": daily,
                 "kwh_by_machine": {k: r(v, 1) for k, v in self.mac.groupby("device")["kwh"].sum().items()}}
 
@@ -519,9 +519,9 @@ class Engine:
                 title="Leak survey and isolate the air header when the line stops",
                 finding=lk["message"],
                 action="Ultrasonic leak survey; fit a solenoid valve to isolate the main air header when production "
-                       "stops, and switch the compressors off. (Energy saved is counted under the compressors' "
-                       "'stop running' fixes, so it is not added twice.)",
-                capex_inr=rc["leak_repair_capex_inr"], savings_inr_per_year=0, savings_kind="counted in stop-idle fixes")
+                       "stops, and switch the compressors off.",
+                capex_inr=rc["leak_repair_capex_inr"], savings_inr_per_year=0,
+                note="Saving counted in the compressors' stop-running fix")
         if lk.get("status") in ("warning", "alarm") and lk.get("annual_recoverable_inr", 0) > 0:
             add(id="fix_air_leaks", category="compressed_air", confidence="high",
                 title="Fix compressed-air leaks",
@@ -566,7 +566,7 @@ class Engine:
                 savings_kwh_per_year=r(kwh, 0), savings_inr_per_year=r(kwh * self.avg_rate, 0))
 
         for mo in self.motors["machines"]:
-            if mo["status"] in ("warning", "alarm", "watch"):
+            if mo["status"] in ("warning", "alarm"):   # "watch" is shown on the Health page, not costed
                 risk = rc["downtime_cost_inr_per_hour"] * rc["expected_breakdown_hours"]
                 eta = f" At this rate it reaches alarm level in ~{mo['days_to_alarm']:.0f} days." if mo["days_to_alarm"] else ""
                 add(id=f"inspect_{mo['device']}", category="maintenance",

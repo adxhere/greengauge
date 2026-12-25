@@ -147,7 +147,7 @@
       }
     },
     "demand_charge_saving_if_top_3_half_hours_avoided_inr_per_year": 320617,
-    "finding": "Each month's demand charge is set by its single worst half-hour. Avoiding just the 3 worst half-hours a month (by staggering start-ups) lowers the billed demand to the 4th-highest. Saving applies only where billed demand is above the 90% contract-demand floor."
+    "finding": "Each month's demand charge is set by its single worst half-hour. Avoiding just the 3 worst half-hours a month (by staggering start-ups) lowers the billed demand to the 4th-highest. Saving applies only where billed demand is above the minimum billing demand (a share of the sanctioned demand set by TNERC)."
   },
   "time_of_day": {
     "share_of_kwh_in_tn_peak_windows_pct": 36.0,
@@ -299,11 +299,11 @@
       }
     ],
     "calendar_only_baseline_cv_rmse_test_pct": 45.4,
-    "lesson": "Without production counts, a calendar-only baseline misses too much (CV(RMSE) well above the ASHRAE Guideline 14 limit), which is why GreenGauge ties energy to castings produced."
+    "lesson": "Without production counts, a calendar-only baseline misses too much (CV(RMSE) well above the ASHRAE Guideline 14 limit), which is why GreenGauge ties energy to units produced."
   },
   "carbon": {
     "dataset_reported_co2_t": 403.8,
     "implied_grid_factor_kg_per_kwh": 0.421,
-    "co2_t_at_indian_grid_factor_0_710": 681.3
+    "co2_t_at_indian_grid_factor_0_675": 647.8
   }
 }

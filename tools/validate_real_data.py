@@ -153,7 +153,7 @@ def analyse(d: pd.DataFrame, tariff: dict) -> dict:
         "demand_charge_saving_if_top_3_half_hours_avoided_inr_per_year": round(trim * tariff["demand_inr_per_kva_month"]),
         "finding": "Each month's demand charge is set by its single worst half-hour. Avoiding just the 3 worst half-hours "
                    "a month (by staggering start-ups) lowers the billed demand to the 4th-highest. Saving applies only "
-                   "where billed demand is above the 90% contract-demand floor.",
+                   "where billed demand is above the minimum billing demand (a share of the sanctioned demand set by TNERC).",
     }
 
     # ---- 3. time-of-day exposure
@@ -195,7 +195,7 @@ def analyse(d: pd.DataFrame, tariff: dict) -> dict:
         "flagged": rows,
         "calendar_only_baseline_cv_rmse_test_pct": round(cv_test, 1),
         "lesson": "Without production counts, a calendar-only baseline misses too much (CV(RMSE) well above the "
-                  "ASHRAE Guideline 14 limit), which is why GreenGauge ties energy to castings produced.",
+                  "ASHRAE Guideline 14 limit), which is why GreenGauge ties energy to units produced.",
     }
 
     # ---- 5. carbon

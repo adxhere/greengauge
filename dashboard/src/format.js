@@ -60,8 +60,9 @@ export function duration(minutes) {
 }
 
 const NAMES = {
-  lighting_aux: 'Lighting & aux',
   main_incomer: 'Main incomer',
+  air_handler: 'Air handling unit',
+  rest_of_plant: 'Rest of plant (no sub-meter)',
 };
 
 export function machineName(device) {
@@ -75,4 +76,5 @@ export const CATEGORY = {
   idle_running: 'Idle running',
   power_quality: 'Power quality',
   maintenance: 'Maintenance',
+  demand: 'Demand',
 };

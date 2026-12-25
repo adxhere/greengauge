@@ -13,7 +13,7 @@ export default function Health({ days }) {
     <>
       <header className="page-head">
         <div>
-          <div className="kicker">Power quality · compressed air · motors</div>
+          <div className="kicker">Power factor · demand · compressed air · motors</div>
           <h1 className="page-title">Catch it before the bill does.</h1>
         </div>
       </header>
@@ -31,6 +31,21 @@ export default function Health({ days }) {
 }
 
 function PowerFactor({ p, apfcRec }) {
+  if (p.pf_metered === false) {
+    return (
+      <div className="card">
+        <div className="card-head">
+          <h2 className="card-title">Power factor</h2>
+          <span className="chip off">Not metered here</span>
+        </div>
+        <p className="card-note">This site's open data records kW only (no kVArh), so power factor can't be measured here, and GreenGauge doesn't guess it.</p>
+        <div className="note-strip">
+          <b>How it is billed in Tamil Nadu (HT):</b> the DISCOM's meter records kWh and kVAh; average PF = kWh ÷ kVAh for the month. Below 0.90 a compensation charge applies: 1% of the consumption charges for each 0.01 between 0.89 and 0.85, 1.5% per 0.01 counted from 0.90 for 0.84–0.75, and 2% per 0.01 below 0.75 (TNERC Tariff Order 6 of 2025). Example: PF 0.80 → 10 × 1.5% = <b>15% more on the energy bill</b>.
+        </div>
+        <p className="card-note small">At a site with a GreenGauge incomer meter (it reads kVAh), this card tracks PF daily and flags a failing capacitor panel. Tested on a real steel plant's year of data: <a className="card-link" href="#/evidence">see evidence →</a></p>
+      </div>
+    );
+  }
   const daily = p.pf_daily.filter((d) => d.pf !== null);
   const warn = 0.95, thr = p.pf_threshold;
   const lo = Math.min(0.86, ...daily.map((d) => d.pf - 0.03));
@@ -67,8 +82,8 @@ function Demand({ p }) {
   return (
     <div className="card">
       <h2 className="card-title">Maximum demand</h2>
-      <div className="card-sub" style={{ marginTop: -6 }}>Highest 30-minute average this period</div>
-      <Gauge value={p.max_demand_kva} limit={p.contract_demand_kva} ariaLabel={`Maximum demand ${p.max_demand_kva} kVA against a ${p.contract_demand_kva} kVA contract`} />
+      <div className="card-sub" style={{ marginTop: -6 }}>Highest 30-minute average this period{p.pf_metered === false ? ' · kW (kVA not metered, so this is a lower bound)' : ''}</div>
+      <Gauge value={p.max_demand_kva} limit={p.contract_demand_kva} unit={p.pf_metered === false ? 'kW' : 'kVA'} ariaLabel={`Maximum demand ${p.max_demand_kva} against a ${p.contract_demand_kva} kVA contract`} />
       <div className="grid cols-2" style={{ gap: 10 }}>
         <div className={`stat-box${blocks ? ' alarm' : ''}`}>
           <div className={`v${blocks ? ' alarm' : ''}`}>{blocks}</div>
@@ -76,12 +91,12 @@ function Demand({ p }) {
         </div>
         <div className="stat-box">
           <div className="v">{p.excess_kva > 0 ? `+${p.excess_kva}` : `${Math.round(p.contract_demand_kva - p.max_demand_kva)}`}</div>
-          <div className="card-note small soft">{p.excess_kva > 0 ? 'kVA above the limit' : 'kVA of headroom'}</div>
+          <div className="card-note small soft">{p.excess_kva > 0 ? 'above the limit' : `${p.pf_metered === false ? 'kW' : 'kVA'} of headroom`}</div>
         </div>
       </div>
       <p className="card-note small">
         {p.excess_kva > 0 && p.apfc.status === 'suspected_failure' ? 'The low power factor pushed kVA up. Repairing the APFC fixes both.'
-          : p.excess_kva > 0 ? 'Stagger large loads at shift start to stay under the contract.' : 'Demand stayed inside the contract.'}
+          : p.excess_kva > 0 ? 'Stagger large loads at shift start to stay under the contract.' : `Demand stayed inside the ${p.contract_demand_kva} kVA contract${p.pf_metered === false ? ' (contract figure assumed for this replay)' : ''}. Tamil Nadu bills ₹608 per kVA per month on the recorded demand (or a set share of the sanctioned demand, if higher); any excess over the sanction is charged at double rate.`}
       </p>
     </div>
   );
@@ -91,8 +106,29 @@ function Leaks({ l }) {
   if (l.status === 'insufficient_data' || l.status === 'no_compressor') {
     return (
       <div className="card">
-        <h2 className="card-title">Air leak test</h2>
-        <p className="card-note">Waiting for enough break-time or after-hours data to run the test ({l.sample_minutes || 0} of 20 minutes so far).</p>
+        <h2 className="card-title">Compressed air</h2>
+        <p className="card-note">Waiting for enough after-hours data to run the test ({l.sample_minutes || 0} minutes so far).</p>
+      </div>
+    );
+  }
+  if (l.method === 'air demand with no production') {
+    const cls = l.status === 'warning' ? 'warn' : 'ok';
+    return (
+      <div className="card">
+        <div className="card-head">
+          <h2 className="card-title">Compressed air with no production</h2>
+          <span className={`chip ${cls}`}>{l.status === 'warning' ? 'Air wasted' : 'OK'}</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+          <span className={`big ${l.status === 'ok' ? 'green' : 'amber'}`} style={{ fontSize: 44 }}>{Math.round(l.stopped_share_pct)}%</span>
+          <span className="soft" style={{ fontSize: 14 }}>of production-time load, with the line stopped</span>
+        </div>
+        <div className="kv">
+          <span>Compressors while producing</span><span>{l.kw_producing} kW</span>
+          <span>Compressors with the line stopped</span><span>{l.kw_stopped} kW</span>
+          <span>Energy while stopped, per year</span><span>{Math.round(l.annual_stopped_kwh).toLocaleString('en-IN')} kWh</span>
+        </div>
+        <p className="card-note small">{l.message}</p>
       </div>
     );
   }
@@ -121,7 +157,7 @@ function Motors({ m }) {
     <div className="card">
       <div className="card-head">
         <h2 className="card-title">Motor health</h2>
-        <span className="mono muted" style={{ fontSize: 11 }}>CURRENT IMBALANCE · WARN {m.warn_pct}% · ALARM {m.alarm_pct}%</span>
+        <span className="mono muted" style={{ fontSize: 11 }}>PHASE-LOAD IMBALANCE · WARN {m.warn_pct}% · ALARM {m.alarm_pct}%</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column' }}>
         {m.machines.map((x) => {
