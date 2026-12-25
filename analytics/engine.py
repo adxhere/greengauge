@@ -665,10 +665,15 @@ class Engine:
                 flag = {"state": e["state"], "since": e["start"], "minutes": e["minutes"],
                         "kwh": e["kwh"], "cost_inr": e["cost_inr"]}
                 waste_kw += float(x["kw"])
+            rule = {**self.det["default_rule"], **self.det["machines"].get(x["device"], {})}
             machines.append({"device": x["device"], "kw": r(x["kw"], 1), "status": x["status"],
-                             "ia": r(x["ia"], 1), "ib": r(x["ib"], 1), "ic": r(x["ic"], 1), "idle_flag": flag})
+                             "ia": r(x["ia"], 1), "ib": r(x["ib"], 1), "ic": r(x["ic"], 1), "idle_flag": flag,
+                             "allowed_after_hours": not is_off(rule["after_hours"]),
+                             "grace_minutes": rule.get("grace_minutes", 10)})
         return {
             "time": last["local"].isoformat(), "shift": last["shift"] or None, "state": last["state"],
+            "stopped_minutes": int(last["mins_since_shift"]) if last["state"] == "after_hours" and last["mins_since_shift"] < 1e8 else None,
+            "grace_minutes": self.det["default_rule"].get("grace_minutes", 10),
             "kw": r(last["kw"], 1), "kva": r(last["kva"], 1), "pf": r(last["pf"], 3),
             "contract_demand_kva": self.site["contract_demand_kva"],
             "waste_kw": r(waste_kw, 1), "expected_kw": r(float(last["kw"]) - waste_kw, 1),

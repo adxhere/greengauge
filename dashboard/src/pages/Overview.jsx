@@ -112,7 +112,8 @@ function KpiRow({ s, power, days }) {
 function EnergyCard({ ov, base, idle, days: period }) {
   const site = useSite();
   const withUnits = ov.daily.filter((d) => d.kwh_per_unit !== null);
-  const perUnit = withUnits.length > 0;
+  // a daily per-unit chart needs counts on most days; one period total stays in the KPI card
+  const perUnit = withUnits.length >= Math.max(3, Math.ceil(ov.daily.length / 2));
   // kWh per day only makes sense for whole days; per-unit works for part days too
   const days = perUnit ? ov.daily : ov.daily.filter((d) => d.hours === undefined || d.hours >= 23);
   const key = perUnit ? 'kwh_per_unit' : 'kwh';
@@ -127,7 +128,7 @@ function EnergyCard({ ov, base, idle, days: period }) {
       <div className="card-head">
         <div>
           <h2 className="card-title">{perUnit ? `Energy per ${site.unit_singular}` : 'Energy per day'}</h2>
-          <div className="card-sub">{perUnit ? `kWh per ${site.unit_singular}, daily` : `kWh, daily · per-${site.unit_singular} view appears once production counts are entered`}{target ? ' · dashed line is the baseline period' : ''}</div>
+          <div className="card-sub">{perUnit ? `kWh per ${site.unit_singular}, daily` : `kWh, daily · the per-${site.unit_singular} chart appears once counts are entered for most days`}{target ? ' · dashed line is the baseline period' : ''}</div>
         </div>
       </div>
       <BarChart

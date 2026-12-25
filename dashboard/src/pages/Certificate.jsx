@@ -33,7 +33,7 @@ export default function Certificate({ days }) {
   const avoidedInPeriod = avoidT * 1000 * (c.period.days / 365);
   const perUnitAfter = c.units ? (c.total_co2_kg - avoidedInPeriod) / c.units : null;
   const daily = c.daily.slice(-7);
-  const showDaily = !t.demo_entry && daily.some((d) => d.kg_co2_per_unit !== null);
+  const showDaily = !t.demo_entry && daily.filter((d) => d.kg_co2_per_unit !== null).length >= Math.max(3, Math.ceil(daily.length / 2));
   const worst = daily.filter((d) => d.kg_co2_per_unit !== null).reduce((a, d) => (!a || d.kg_co2_per_unit > a.kg_co2_per_unit ? d : a), null);
   const hasUnits = !!c.units;
 

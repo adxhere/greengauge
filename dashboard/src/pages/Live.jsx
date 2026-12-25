@@ -15,8 +15,11 @@ export default function Live() {
   const wasteFrom = flagged.length ? flagged.map((m) => m.idle_flag.since).sort()[0] : null;
   const leakAlert = (alerts.data || []).find((a) => a.category === 'air_leak');
   const stateText = { production: `Shift ${lv.shift} · producing`, break: `Shift ${lv.shift} · break`, after_hours: 'After hours' }[lv.state];
+  const inGrace = lv.state === 'after_hours' && lv.stopped_minutes !== null && lv.stopped_minutes !== undefined && lv.stopped_minutes <= lv.grace_minutes;
+  const graceEnds = inGrace ? clock(new Date(new Date(lv.time).getTime() + (lv.grace_minutes - lv.stopped_minutes + 1) * 60000).toISOString()) : null;
   const title =
-    lv.state === 'after_hours' ? (flagged.length ? 'The plant should be asleep.' : 'Quiet night. Nothing wasted.')
+    inGrace && !flagged.length ? `Line stopped. Grace period until ${graceEnds}.`
+    : lv.state === 'after_hours' ? (flagged.length ? 'The plant should be asleep.' : 'Quiet night. Nothing wasted.')
       : lv.state === 'break' ? (flagged.length ? 'Break time, but not for everyone.' : 'Break time. Machines resting.')
         : `Shift ${lv.shift} is running.`;
 
@@ -93,7 +96,7 @@ export default function Live() {
 
       <section className="grid cols-4" aria-label="Machines">
         <IncomerCard lv={lv} />
-        {lv.machines.map((m) => <MachineCard key={m.device} m={m} leak={leakAlert && leakAlert.device === m.device ? leakAlert : null} state={lv.state} />)}
+        {lv.machines.map((m) => <MachineCard key={m.device} m={m} leak={leakAlert && leakAlert.device === m.device ? leakAlert : null} state={lv.state} graceEnds={graceEnds} />)}
       </section>
     </>
   );
@@ -113,7 +116,7 @@ function IncomerCard({ lv }) {
   );
 }
 
-function MachineCard({ m, leak, state }) {
+function MachineCard({ m, leak, state, graceEnds }) {
   const f = m.idle_flag;
   const off = m.kw <= 0.5 && !f;
   const cls = f ? 'machine flagged' : off ? 'machine off' : 'machine';
@@ -129,7 +132,9 @@ function MachineCard({ m, leak, state }) {
   } else if (leak) {
     note = 'Running. Leak test shows air being lost.';
   } else {
-    note = state === 'after_hours' ? 'Allowed to run after hours.' : m.status === 'idle' ? 'Powered, not working.' : 'Running normally.';
+    note = state === 'after_hours'
+      ? (m.allowed_after_hours === false ? (graceEnds ? `Should stop. Flagged if still on at ${graceEnds}.` : 'Should be off.') : 'Allowed to run after hours.')
+      : m.status === 'idle' ? 'Powered, not working.' : 'Running normally.';
   }
   return (
     <div className={cls}>
